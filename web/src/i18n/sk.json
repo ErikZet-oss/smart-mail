@@ -2608,7 +2608,15 @@
       "warehouse_not_found": "Sklad v Money nie je.",
       "search": "Hľadanie v Money sa nepodarilo.",
       "money_unavailable": "Money je nedostupné.",
-      "main_card_has_variants": "Na hlavnú kartu s variantmi sa tovar neprijíma – vyberte variant."
+      "main_card_has_variants": "Na hlavnú kartu s variantmi sa tovar neprijíma – vyberte variant.",
+      "confirm_role_not_allowed": "Vaša rola nemôže potvrdzovať párovanie položiek. Správca to povolí v Nastaveniach › Nákup a sklad › „Kto potvrdzuje párovanie položiek“.",
+      "role_not_allowed": "Dodacie listy môže spracovať len rola Sklad, Účtovníctvo alebo Správca.",
+      "document_not_reviewable": "Doklad sa už nedá upravovať (je zapísaný v Money alebo skrytý) – načítajte ho znova.",
+      "line_not_found": "Riadok sa nenašiel – načítajte doklad znova.",
+      "money_disabled": "Napojenie na Money je vypnuté.",
+      "money_circuit_open": "Money je dočasne nedostupné – skúste to o chvíľu.",
+      "waiting_for_probe": "Money ešte nie je overené – skúste to o chvíľu.",
+      "bridge_contract": "Most do Money vrátil neočakávanú odpoveď – skúste to znova, prípadne aktualizujte most."
     }
   },
   "goods": {
