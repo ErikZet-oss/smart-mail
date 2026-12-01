@@ -2414,6 +2414,7 @@
       }
     },
     "original": "Originál dokladu",
+    "converted": "{{qty}} {{unit}} × {{factor}}",
     "hide": "Nie je faktúra – skryť",
     "hideHint": "Potvrdenie objednávky alebo iný doklad, ktorý sa neprijíma – skryje sa zo zoznamu Dodacie listy (filter Skryté ho ukáže).",
     "hidden": "Doklad je skrytý.",

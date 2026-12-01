@@ -92,6 +92,7 @@ export type DocLine = {
   article_id: string | null;
   match_method: string | null;
   unit_factor: string | null;
+  pieces_per_unit?: string | null; // „1 sks = 100 ks“ → "100": default unit factor in the drawer (pilot 2026-12-01)
   warehouse_id: string | null;
   warehouse_code: string | null;
   candidates: Candidate[];

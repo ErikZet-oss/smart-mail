@@ -63,6 +63,7 @@ TOOL_SCHEMA: dict[str, object] = {
                         "unit_price": _STR,
                         "unit_price_printed": _STR,
                         "price_per": _STR,
+                        "unit_pieces": _STR,
                         "vat_rate": _STR,
                         "line_total": _STR,
                         "is_fee": {"type": "boolean"},
@@ -117,6 +118,7 @@ def _line(raw: dict[str, Any]) -> ExtractedLine:
     if printed is not None and per is not None and per > 0:
         unit_price = printed / per  # price per 100 / 1000 pieces → per one piece, exact Decimal
     line_total = parse_decimal(_s(raw.get("line_total")))
+    pieces = parse_decimal(_s(raw.get("unit_pieces")))
     return ExtractedLine(
         supplier_code=_s(raw.get("supplier_code")),
         ean=_s(raw.get("ean")),
@@ -127,6 +129,7 @@ def _line(raw: dict[str, Any]) -> ExtractedLine:
         vat_rate=parse_decimal(_s(raw.get("vat_rate"))),
         line_total=line_total,
         is_fee=bool(raw.get("is_fee")) or is_fee(name),
+        unit_pieces=pieces if pieces is not None and pieces > 1 else None,
     )
 
 

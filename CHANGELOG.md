@@ -2,6 +2,13 @@
 
 All notable changes. Format: Keep a Changelog; versions follow the build phases (CLAUDE.md §12).
 
+## [Unreleased] — Jednotky „sks“ (sto kusov) sa prepočítajú na kusy
+
+- Pilot 1. 12. (HOPE fix ES/2026/3453, „1 sks = 100 ks“): riadky v jednotke sks sa zapísali ako kusy (55 namiesto 5 500 ks). Párovanie teraz prepočíta jednotky, ktoré sú pevný počet kusov (sks = 100, tks = 1000, „100 ks“, „1000 ks“), alebo podľa legendy na doklade („1 sks = 100 ks“, „bal. á 200 ks“ – extrakcia ju vyčíta do `unit_pieces`, nikdy nehádá; údaj „Balení“ sa neberie). Prepočet sa zobrazí pri riadku („55 sks × 100“), cena sa porovnáva za kus a v okne riadku je prepočet predvyplnený. Celková cena riadku sa nemení, množstvo sa nikdy nezaokrúhľuje na balenia (D17).
+
+## [Unreleased] — M13b: „Originál dokladu“ aj na mobile
+
+- Pilot 1. 12.: na mobile sa PDF dodávateľa z dokladu nedalo otvoriť (tlačidlo bolo len v desktopovom paneli). Na mobile je teraz „Originál dokladu“ v spodnej lište vedľa súhrnu kontrol, otvorí náhľad PDF.
 ## [Unreleased] — Dodávatelia z EÚ bez DPH: spôsob výpočtu DPH zo vzoru
 
 - Pilot 26. 11. (test `--koncept`, koncept 302600980 vs. vzor 302600719): dodací list dodávateľa z EÚ má v Money v hlavičke „Spôsob výpočtu DPH“ 2, na položke typ ceny 2 („Iba základ“) a vlastnú predkontáciu. Appka teraz zo vzoru preberá aj `ZpusobVypoctuDPH` (hlavička) a `Predkontace_ID` položky; predtým Money na koncepte dopočítal 23 % DPH. Po aktualizácii treba vzory načítať znova („Overiť nastavenie v Money“).

@@ -448,12 +448,24 @@ export function ScreenW6h() {
             </div>
             {mobile ? (
               <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-border-default bg-bg-canvas p-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
-                <span className="type-caption text-danger-600" data-testid="m13b-summary">
-                  {t('w6h.mobileSummary', {
-                    blocking: goods.filter((l) => needsPerson(l)).length,
-                    warnings: checks.filter((c) => c.level === 'warning').length,
-                  })}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="type-caption flex-1 text-danger-600" data-testid="m13b-summary">
+                    {t('w6h.mobileSummary', {
+                      blocking: goods.filter((l) => needsPerson(l)).length,
+                      warnings: checks.filter((c) => c.level === 'warning').length,
+                    })}
+                  </span>
+                  {/* pilot 2026-12-01: the supplier's PDF was not reachable on the phone (desktop toolbar only) */}
+                  <button
+                    type="button"
+                    className="type-label inline-flex min-h-11 items-center gap-2 text-brand-primary-600"
+                    onClick={() => setPreview(true)}
+                    data-testid="m13b-original"
+                  >
+                    <FileTypeIcon type={fileTypeOf(d.filename)} />
+                    {t('w6h.original')}
+                  </button>
+                </div>
                 {created ? null : (
                   <Button
                     size="lg"
@@ -771,7 +783,12 @@ function ItemsGrid({
                 <td className="px-2">{l.article?.catalog ?? l.article?.code ?? '—'}</td>
                 <td className="px-2">{l.supplier_code ?? '—'}</td>
                 <td className="px-2">{l.warehouse_code ?? '—'}</td>
-                <td className="px-2 text-right tabular-nums">{moneyNum(l.qty_our ?? l.qty, 4)}</td>
+                <td
+                  className="px-2 text-right tabular-nums"
+                  title={converted(l) ? t('w6h.converted', convertedParams(l)) : undefined}
+                >
+                  {moneyNum(l.qty_our ?? l.qty, 4)}
+                </td>
                 <td className="px-2">{l.article?.unit ?? l.unit ?? '—'}</td>
                 <td className="px-2 text-right tabular-nums">{l.vat_rate ? `${moneyNum(l.vat_rate, 0)} %` : '—'}</td>
                 <td className="px-2">{t('w6h.priceTypeBase')}</td>
@@ -935,6 +952,12 @@ function MobileCard({ d, goods, onOpen }: { d: DocumentDetail; goods: DocLine[];
               <span className="flex justify-between tabular-nums">
                 <span>
                   {moneyNum(l.qty_our ?? l.qty, 4)} {l.article?.unit ?? l.unit ?? ''}
+                  {converted(l) ? (
+                    <span className="text-text-secondary" data-testid={`m13b-converted-${l.line_no}`}>
+                      {' '}
+                      ({t('w6h.converted', convertedParams(l))})
+                    </span>
+                  ) : null}
                 </span>
                 <span>
                   {moneyNum(l.price_our ?? l.unit_price, 4)} €/{l.article?.unit ?? l.unit ?? ''}{' '}
@@ -1040,4 +1063,13 @@ function WriteBanners({
       {banner}
     </div>
   );
+}
+
+/** The line quantity was converted to the article unit (55 sks × 100 = 5 500 ks, pilot 2026-12-01). */
+function converted(l: { unit_factor: string | null }): boolean {
+  return Boolean(l.unit_factor && Number(l.unit_factor) !== 1);
+}
+
+function convertedParams(l: { qty: string | null; unit: string | null; unit_factor: string | null }) {
+  return { qty: moneyNum(l.qty, 2), unit: l.unit ?? '', factor: moneyNum(l.unit_factor, 0) };
 }
