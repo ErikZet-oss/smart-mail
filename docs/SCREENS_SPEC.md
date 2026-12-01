@@ -390,6 +390,9 @@ pagination 50, row click → detail, checkbox → bulk actions).
 ### W6e Dodacie listy prijaté – zoznam
 Columns (Money names): Číslo dokladu, Doklad prijatý, Dodávateľ, Vystavenie, Sklad. pohybu, Stredisko, Kód skladu,
 Položky (spárované x/y), Celkom, Stav (Návrh / Chýbajú údaje / Pripravený / V Money / Chyba / Vrátený), Pobočka. Filters: Stav, Dodávateľ, Pobočka (default = active person's branch), Obdobie, Moje.
+**Schránka (D36):** the list shows the documents of one mailbox — the login's own by default; the filter „Schránka“ appears when the
+login has more than one mailbox, and for admins with the extra choice „Všetky schránky“ (their default). The choice is
+remembered in the browser; „Nahrať doklad“ files the upload under the mailbox shown.
 Row → W6h. Primary "Nahrať doklad" (W6u, type Dodací list). Empty: "Žiadne dodacie listy na kontrolu".
 
 ### W6h Dodací list prijatý – karta (ako v Money)

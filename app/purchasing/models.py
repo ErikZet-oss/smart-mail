@@ -34,6 +34,9 @@ class SupplierDocument(IdMixin, TimestampMixin, Base):
     content_type: Mapped[str] = mapped_column(String(200))
     sha256: Mapped[str] = mapped_column(String(64), index=True)
     branch_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("branches.id", ondelete="SET NULL"))
+    # D36: the mailbox the document belongs to — the one it arrived in, or the one open when it was uploaded. Doklady
+    # show a login only its mailbox; NULL (an old upload without a branch mailbox) = admin only.
+    mailbox_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("mailboxes.id", ondelete="SET NULL"), index=True)
     supplier_money_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
     supplier_name: Mapped[str | None] = mapped_column(String(255))
     supplier_ico: Mapped[str | None] = mapped_column(String(16))

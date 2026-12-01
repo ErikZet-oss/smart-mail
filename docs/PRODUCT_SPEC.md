@@ -187,6 +187,10 @@ See AI_ASSISTANT.md §3. Tabs: **Asistent** (chat) and **Zákazník** (customer 
 - Personal stats (small, optional): vybavené dnes, priemerný čas odpovede.
 
 ### 2.5 Doklady
+**Per mailbox (DECISIONS D36):** every document in Doklady belongs to one mailbox — the one it arrived in, or the one
+open when it was uploaded. A login sees only its mailboxes' documents (filter „Schránka“ when it has several); admins see
+all mailboxes. This holds for every tab below, including modules built later.
+
 Tabs:
 - **Faktúry prijaté are not handled** (DECISIONS D7): Smart Mail never imports received invoices into Money. A supplier
   invoice that arrives with goods is only the source of the lines for the received delivery note below.
@@ -320,6 +324,7 @@ Admin sections:
 | Undo own received delivery note / order (15 min) | | ✓ | ✓ | ✓ | ✓ |
 | Override recipient/document mismatch (with reason) | | | | | ✓ |
 | Admin settings, users, mailboxes, Money, AI | | | | | ✓ |
+| Doklady of other mailboxes than the login's own (D36) | | | | | ✓ |
 Enforced in the API (dependencies), UI only hides.
 
 ---------------------------------------------------------------------------------------------------

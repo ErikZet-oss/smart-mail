@@ -55,6 +55,7 @@ class Source:
     attachment_id: uuid.UUID | None = None
     person_id: uuid.UUID | None = None
     person_branch_id: uuid.UUID | None = None
+    mailbox_id: uuid.UUID | None = None  # D36: upload → the mailbox open in Doklady (mail → the message's mailbox)
 
 
 def file_kind(data: bytes, filename: str, content_type: str) -> str:
@@ -146,6 +147,7 @@ async def ingest(
         content_type=src.content_type[:200],
         sha256=sha,
         branch_id=await _branch_for(db, src),
+        mailbox_id=src.message.mailbox_id if src.message else src.mailbox_id,
         created_by_person_id=src.person_id,
         status="extracting",
     )

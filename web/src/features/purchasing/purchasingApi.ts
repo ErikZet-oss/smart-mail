@@ -39,21 +39,47 @@ export type SupplierDocument = {
   money_number?: string | null;
 };
 
-export type DocumentPage = { items: SupplierDocument[]; total: number };
+/** D36: the list shows one mailbox (`mailbox` id) — admins may see all (`null`, `all_allowed`). */
+export type DocumentPage = {
+  items: SupplierDocument[];
+  total: number;
+  mailbox?: string | null;
+  mailboxes?: { id: string; email: string }[];
+  all_allowed?: boolean;
+};
 export type DocumentFilter = 'open' | 'all' | 'duplicate' | 'ignored';
 
-export const documentsKey = (status: DocumentFilter, q: string, page: number) =>
-  ['purchasing', 'documents', status, q, page] as const;
+/** D36: the mailbox picked in Doklady (per viewer, this browser) — `all` = every mailbox (admins only). */
+const MAILBOX_KEY = 'smartmail.docs.mailbox';
+export function docsMailbox(): string | null {
+  try {
+    return window.localStorage.getItem(MAILBOX_KEY);
+  } catch {
+    return null;
+  }
+}
+export function setDocsMailbox(ref: string): void {
+  try {
+    window.localStorage.setItem(MAILBOX_KEY, ref);
+  } catch {
+    // private window: the choice lasts until reload
+  }
+}
 
-export const fetchDocuments = (status: DocumentFilter, q: string, page: number) => {
+export const documentsKey = (status: DocumentFilter, q: string, page: number, mailbox: string | null) =>
+  ['purchasing', 'documents', status, q, page, mailbox] as const;
+
+export const fetchDocuments = (status: DocumentFilter, q: string, page: number, mailbox: string | null = null) => {
   const params = new URLSearchParams({ status, page: String(page) });
   if (q.trim()) params.set('q', q.trim());
+  if (mailbox) params.set('mailbox', mailbox);
   return api<DocumentPage>('GET', `/api/purchasing/documents?${params.toString()}`);
 };
 
-export const uploadDocument = (file: File) => {
+export const uploadDocument = (file: File, mailbox: string | null = docsMailbox()) => {
   const form = new FormData();
   form.append('file', file);
+  if (mailbox && mailbox !== 'all') form.append('mailbox', mailbox); // D36: the mailbox open in Doklady
   return apiForm<SupplierDocument>('POST', '/api/purchasing/documents', form, { global: false });
 };
 

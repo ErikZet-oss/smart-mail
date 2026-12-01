@@ -98,3 +98,50 @@ test('4a W6e: a sales person has no Dodacie listy tab and no upload', async ({ p
     page.getByRole('navigation', { name: 'Doklady' }).getByRole('link', { name: 'Dodacie listy' }),
   ).toHaveCount(0);
 });
+
+test('D36 W6e: Doklady per mailbox — admin picks „Schránka“, a branch login sees no picker @mobile', async ({
+  page,
+}, info) => {
+  const ADMIN = { ...ME, person: { ...ME.person, role: 'admin' } };
+  const MAILBOXES = [
+    { id: 'mb-nr', email: 'nitra@example.sk' },
+    { id: 'mb-se', email: 'senica@example.sk' },
+  ];
+  const asked: string[] = [];
+  await mockApi(page, {
+    ...BASE,
+    'GET /api/auth/me': { body: ADMIN },
+    'GET /api/auth/persons': { body: { ...ME_PICKER, persons: [ADMIN.person] } },
+  });
+  await page.route('**/api/purchasing/documents?*', async (route) => {
+    const mailbox = new URL(route.request().url()).searchParams.get('mailbox');
+    asked.push(mailbox ?? '');
+    const picked = mailbox && mailbox !== 'all' ? mailbox : null;
+    const items = picked === 'mb-se' ? [doc(2)] : picked ? [doc(1)] : [doc(1), doc(2)];
+    await route.fulfill({
+      json: { items, total: items.length, mailbox: picked, mailboxes: MAILBOXES, all_allowed: true },
+    });
+  });
+  await page.goto('/docs/delivery-notes');
+  const picker = page.getByTestId('w6e-mailbox');
+  await expect(picker).toHaveValue('all');
+  await expect(page.getByTestId('documents-list')).toContainText('Fiktívne spojovacie s.r.o.');
+  await picker.selectOption({ label: 'senica@example.sk' });
+  await expect(picker).toHaveValue('mb-se');
+  await expect(page.getByTestId('documents-list')).not.toContainText('Fiktívny dodávateľ s.r.o.');
+  expect(asked).toContain('mb-se');
+  await page.reload(); // the choice is remembered in this browser
+  await expect(page.getByTestId('w6e-mailbox')).toHaveValue('mb-se');
+  await shot(page, `d36-W6e-mailbox-${info.project.name}`);
+  // a branch login with one mailbox: no picker
+  await page.unroute('**/api/purchasing/documents?*');
+  await mockApi(page, {
+    ...BASE,
+    'GET /api/purchasing/documents': {
+      body: { items: [doc(1)], total: 1, mailbox: 'mb-nr', mailboxes: [MAILBOXES[0]], all_allowed: false },
+    },
+  });
+  await page.goto('/docs/delivery-notes');
+  await expect(page.getByTestId('documents-list')).toContainText('Fiktívny dodávateľ s.r.o.');
+  await expect(page.getByTestId('w6e-mailbox')).toHaveCount(0);
+});

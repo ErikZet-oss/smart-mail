@@ -12,7 +12,14 @@ import { DocsHeader } from '../money/DocsHeader';
 import { UPLOAD_ROLES } from '../money/docsAccess';
 import { day, money } from '../money/moneyApi';
 import { useFeaturesState } from '../system/features';
-import { documentsKey, fetchDocuments, type DocumentFilter, type SupplierDocument } from './purchasingApi';
+import {
+  docsMailbox,
+  documentsKey,
+  fetchDocuments,
+  setDocsMailbox,
+  type DocumentFilter,
+  type SupplierDocument,
+} from './purchasingApi';
 
 const STATUS_TONE: Record<SupplierDocument['status'], string> = {
   extracting: 'bg-bg-muted text-text-secondary',
@@ -44,9 +51,10 @@ export function ScreenW6e() {
   const [status, setStatus] = useState<DocumentFilter>('open');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [mailbox, setMailbox] = useState<string | null>(() => docsMailbox());
   const list = useQuery({
-    queryKey: documentsKey(status, q, page),
-    queryFn: () => fetchDocuments(status, q, page),
+    queryKey: documentsKey(status, q, page, mailbox),
+    queryFn: () => fetchDocuments(status, q, page, mailbox),
     enabled: features.money && allowed,
     retry: false,
   });
@@ -77,6 +85,26 @@ export function ScreenW6e() {
                     className="type-body h-9 w-full rounded-md border border-transparent bg-bg-muted pl-9 pr-3 text-text-primary placeholder:text-text-tertiary focus:border-brand-primary-500 focus:bg-bg-canvas"
                   />
                 </label>
+                {list.data && (list.data.all_allowed || (list.data.mailboxes?.length ?? 0) > 1) ? (
+                  <select
+                    aria-label={t('purchasing.mailbox')}
+                    data-testid="w6e-mailbox"
+                    value={list.data.mailbox ?? 'all'}
+                    onChange={(e) => {
+                      setDocsMailbox(e.target.value);
+                      setMailbox(e.target.value);
+                      setPage(1);
+                    }}
+                    className="type-body h-9 max-w-full rounded-sm border border-border-default bg-bg-canvas px-2"
+                  >
+                    {list.data.all_allowed ? <option value="all">{t('purchasing.allMailboxes')}</option> : null}
+                    {(list.data.mailboxes ?? []).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.email}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
                 <select
                   aria-label={t('purchasing.filter')}
                   value={status}

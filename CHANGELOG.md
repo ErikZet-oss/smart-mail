@@ -2,6 +2,13 @@
 
 All notable changes. Format: Keep a Changelog; versions follow the build phases (CLAUDE.md §12).
 
+## [Unreleased] — Doklady podľa schránky (D36)
+
+- Doklady (dodacie listy a faktúry od dodávateľov) patria schránke, do ktorej prišli: faktúra na nitra@ je v Dokladoch len pre prihlásenie nitra@. Ručne nahraný doklad patrí schránke otvorenej v Dokladoch.
+- Správca vidí všetky schránky a môže filtrovať „Schránka: Všetky schránky / nitra@… “. Ostatní vidia len svoje schránky; doklad inej schránky pre nich neexistuje (ani cez priamy odkaz).
+- Pravidlo platí aj pre budúce moduly Dokladov (objednávky, reklamácie, ponuky, fakturácia).
+- Migrácia 0025 (`documents.mailbox_id`): existujúce doklady sa priradia podľa e-mailu, inak podľa schránky pobočky; zvyšok vidí len správca.
+
 ## [Unreleased] — React Router 7 (bezpečnostná oprava)
 
 - Knižnica na prepínanie obrazoviek React Router 6.30 → 7.18.7: nové bezpečnostné hlásenia (GHSA-wrjc-x8rr-h8h6, GHSA-7m2v-44vx-v55w, GHSA-x8j4-g9rr-8j87, GHSA-337j-9hxr-rhxg) sú opravené len vo verzii 7 a kontrola `npm audit` v CI by inak zlyhala pri každom PR. Správanie sa nemení – appka už mala zapnuté všetky „v7“ prepínače, ktoré sú vo verzii 7 predvolené.
