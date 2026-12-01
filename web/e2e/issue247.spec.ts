@@ -155,6 +155,42 @@ test('#247 W6h: read-back mismatch shows the red banner (never edits or deletes 
   await expect(banner).toContainText('Riadok 2: množstvo 2000, v Money 2001.');
 });
 
+test("W6h: Money refused the koncept → red banner with Money's reason, „Skúsiť znova“ (pilot 2026-12-01) @mobile", async ({
+  page,
+}, info) => {
+  const mobile = info.project.name !== 'desktop';
+  let posted = false;
+  const failed = detail({
+    status: 'write_failed',
+    write: {
+      ...WRITE,
+      state: 'write_failed',
+      number: null,
+      money_id: null,
+      error: 'money_refused',
+      reasons: ['Pole Sklad je povinné.', 'Položka 2: artikel nie je skladový.'],
+      written_at: null,
+    },
+  });
+  await mockApi(page, {
+    ...BASE,
+    'GET /api/purchasing/documents/d-1': () => ({ body: posted ? failed : detail() }),
+    'POST /api/purchasing/documents/d-1/create': () => {
+      posted = true;
+      return { status: 422, body: { detail: { code: 'money_refused', reasons: ['Pole Sklad je povinné.'] } } };
+    },
+  });
+  await (await open(page, mobile)).click();
+  await page.getByTestId('w6h-write-confirm').click();
+  const banner = page.getByTestId('w6h-write-banner');
+  await expect(banner).toContainText(
+    'Money odmietlo zápis: „Pole Sklad je povinné. · Položka 2: artikel nie je skladový.“ Doklad nevznikol',
+  );
+  await expect(banner).not.toContainText('neodpovedalo včas');
+  await expect(banner.getByRole('button', { name: 'Skúsiť znova' })).toBeEnabled();
+  await shot(page, `pilot1201-W6h-money-refused-${info.project.name}`);
+});
+
 test('#247 W6h: duplicate in Money (DL-B3) @mobile', async ({ page }, info) => {
   const mobile = info.project.name !== 'desktop';
   let posted = false;

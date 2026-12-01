@@ -372,6 +372,36 @@ async def test_247_refused_by_money_is_write_failed_and_can_be_tried_again(
     assert (await _create(client, fresh)).status_code == 200
 
 
+async def test_pilot_1201_money_refusal_shows_money_reasons_and_can_be_sent_again(
+    client: Client, db: AsyncSession, mail_server: FakeMailServer, switch_on: None
+) -> None:
+    """Pilot 2026-12-01: Money refused the koncept; the person saw „Money neodpovedalo včas“ and no reason. Now the
+    bridge's 422 `money_refused` is `write_failed` (red, „Skúsiť znova“) with Money's own texts."""
+    detail = await _open(client, db, mail_server)
+    reason = "Pole Sklad je povinné."
+    detail_body = {"code": "money_refused", "reasons": [reason, 7, "", "x" * 400]}
+    KonceptBridge.fail_next = [BridgeRefused(422, "money_refused", detail_body)]
+    r = await _create(client, detail)
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "money_refused"
+    fresh = (await client.get(f"/api/purchasing/documents/{detail['id']}")).json()
+    assert fresh["status"] == "write_failed"
+    assert fresh["write"]["state"] == "write_failed" and fresh["write"]["error"] == "money_refused"
+    assert fresh["write"]["reasons"] == [reason, "x" * 300]
+    ok = await _create(client, fresh)
+    assert ok.status_code == 200 and ok.json()["write"]["reasons"] == []
+
+
+async def test_pilot_1201_unavailable_bridge_is_still_unknown(
+    client: Client, db: AsyncSession, mail_server: FakeMailServer, switch_on: None
+) -> None:
+    detail = await _open(client, db, mail_server)
+    KonceptBridge.fail_next = [BridgeUnavailable("money_unavailable")]
+    r = await _create(client, detail)
+    assert r.status_code == 503
+    fresh = (await client.get(f"/api/purchasing/documents/{detail['id']}")).json()
+    assert fresh["write"]["state"] == "unknown" and fresh["write"]["reasons"] == []
+
+
 async def test_247_readback_mismatch_and_supplier_address_path(
     client: Client, db: AsyncSession, mail_server: FakeMailServer, switch_on: None
 ) -> None:

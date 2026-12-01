@@ -491,6 +491,14 @@ MATCHABLE = ("needs_review", "missing_data", "write_failed")  # lines still edit
 WRITE_STATES = ("creating", "created", "write_failed", "unknown")
 
 
+def money_reasons(raw: object) -> list[str]:
+    """Money's refusal texts from the bridge (`money_refused`): at most 5 strings of 300 characters — the bridge already
+    trims them, this only refuses anything else."""
+    if not isinstance(raw, list):
+        return []
+    return [str(r)[:300] for r in raw if isinstance(r, str) and r.strip()][:5]
+
+
 def _write_view(doc: SupplierDocument) -> dict[str, Any] | None:
     if doc.status not in WRITE_STATES and not doc.money_number:
         return None
@@ -502,6 +510,7 @@ def _write_view(doc: SupplierDocument) -> dict[str, Any] | None:
         "mismatches": meta.get("mismatches") or [],
         "reconciled": bool(meta.get("reconciled")),
         "error": doc.error if doc.status in ("write_failed", "unknown") else None,
+        "reasons": money_reasons(meta.get("money_reasons")) if doc.status == "write_failed" else [],
         "written_at": meta.get("written_at"),
     }
 
@@ -1189,7 +1198,7 @@ async def catalog_proposal(
 
 # ----- Phase 4c (#247, D33) „Vytvoriť v Money“ — the received delivery note as a KONCEPT -----
 
-CREATING_TTL = timedelta(minutes=2)  # bridge timeout × 2 — an older `creating` is a crashed attempt → reconcile
+CREATING_TTL = timedelta(minutes=2)  # > the 90 s write timeout — an older `creating` is a crashed attempt → reconcile
 
 
 class CreateIn(BaseModel):
@@ -1341,8 +1350,11 @@ async def create_in_money(
             blog.info("purchasing.koncept_write_duplicate")
             raise fail(409, "duplicate", number=number) from None
         doc.status, doc.error = "write_failed", exc.code
+        reasons = money_reasons(exc.detail.get("reasons"))
+        if reasons:  # Money's own texts for the person (pilot 2026-12-01) — stored, never logged
+            doc.readback_diff = {**(doc.readback_diff or {}), "money_reasons": reasons}
         await db.commit()
-        blog.warning("purchasing.koncept_write_refused", code=exc.code)
+        blog.warning("purchasing.koncept_write_refused", code=exc.code, reasons=len(reasons))
         raise fail(exc.status if exc.status in (403, 409, 422) else 502, exc.code) from None
     except BridgeUnavailable as exc:
         doc.status, doc.error = "unknown", exc.code  # maybe written — the next click reconciles by SMID

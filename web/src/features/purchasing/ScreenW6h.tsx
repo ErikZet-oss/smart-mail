@@ -1089,7 +1089,9 @@ function WriteBanners({
       <Banner
         kind="danger"
         message={t('w6h.write.failed', {
-          error: t(`w6h.write.errors.${w.error ?? 'generic'}`, { defaultValue: t('w6h.write.errors.generic') }),
+          error: w.reasons?.length
+            ? t('w6h.write.reasons', { reasons: w.reasons.join(' · ') })
+            : t(`w6h.write.errors.${w.error ?? 'generic'}`, { defaultValue: t('w6h.write.errors.generic') }),
         })}
         action={canRetry ? { label: t('w6h.write.retry'), onClick: onRetry } : undefined}
       />

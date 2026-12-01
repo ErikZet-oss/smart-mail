@@ -141,6 +141,8 @@ export type WriteState = {
   mismatches: Mismatch[];
   reconciled: boolean;
   error: string | null;
+  /** Money's own refusal texts (`money_refused`, pilot 2026-12-01) — only for `write_failed`. */
+  reasons?: string[];
   written_at: string | null;
 };
 

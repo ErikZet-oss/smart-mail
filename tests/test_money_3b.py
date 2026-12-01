@@ -18,7 +18,7 @@ from app.auth.models import Role
 from app.core.audit import AuditLog
 from app.core.config import Settings
 from app.money import bridge_client as bc
-from app.money.bridge_client import BridgeClient, BridgeUnavailable, sign
+from app.money.bridge_client import BridgeClient, BridgeRefused, BridgeUnavailable, sign
 from app.money.cache_sync import HISTORY_KEEP, company_emails, due, needs_nightly_full, sync_entity
 from app.money.jobs import LOCK_KEY, run_money_sync
 from app.money.models import MoneyCodebook, MoneyCompany, MoneyPerson, MoneySyncState
@@ -420,3 +420,19 @@ async def test_3h_cloudflare_access_headers_only_when_configured(settings: Setti
         assert client._http.headers["CF-Access-Client-Id"] == "id.access"
     finally:
         await client.aclose()
+
+
+async def test_pilot_1201_koncept_write_waits_longer_and_passes_money_reasons(settings: Settings) -> None:
+    """Pilot 2026-12-01: the app gave up after 15 s while the bridge still talked to Money („Neistý stav“); a Money
+    refusal arrives as 422 `money_refused` with Money's texts."""
+    seen: list[httpx.Request] = []
+
+    def refused(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(422, json={"detail": {"code": "money_refused", "reasons": ["Pole Sklad je povinné."]}})
+
+    with pytest.raises(BridgeRefused) as err:
+        await _client(settings, refused).create_delivery_note({"smid": "x"}, "token")
+    assert err.value.code == "money_refused" and err.value.detail["reasons"] == ["Pole Sklad je povinné."]
+    assert seen[0].extensions["timeout"]["read"] == bc.WRITE_TIMEOUT.read == 90.0
+    assert bc.TIMEOUT.read == 15.0  # reads stay short — mail must not wait for Money

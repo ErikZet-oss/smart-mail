@@ -23,6 +23,8 @@ import httpx
 from app.backend import MoneyError, MoneyUnavailable
 
 QUERIES = Path(__file__).parent / "queries"
+# pilot 2026-12-01: for these writes a 500 carrying Money's own error text is a refusal (`MoneyError`), not an outage
+REFUSAL_500 = frozenset({"create_received_delivery_note"})
 TIMEOUT = httpx.Timeout(20.0, connect=5.0)
 
 
@@ -32,9 +34,43 @@ def unwrap(body: Any, what: str) -> Any:
     bodies pass through unchanged. Message/StackTrace are never logged (they may echo payload values)."""
     if isinstance(body, dict) and "Status" in body and ("Data" in body or "Message" in body):
         if body.get("Status") != 1:
-            raise MoneyError(f"{what}: Money status {body.get('Status')}")
+            raise MoneyError(f"{what}: Money status {body.get('Status')}", reasons=refusal_reasons(body))
         return body.get("Data")
     return body
+
+
+MAX_REASONS = 5
+MAX_REASON_CHARS = 300
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
+
+
+def refusal_reasons(body: Any) -> tuple[str, ...]:
+    """Money's own error texts of a refused call (pilot 2026-12-01: „Money zápis odmietlo“ without a reason): the
+    envelope `Message` and GraphQL `errors[].message` — never `StackTrace`. Shortened, control characters removed; the
+    caller shows them only to the person who approved the write and never logs them (they may echo payload values)."""
+    texts: list[Any] = []
+    if isinstance(body, dict):
+        texts.append(body.get("Message") or body.get("message"))
+        errors = body.get("errors") or body.get("Errors")
+        if isinstance(errors, list):
+            texts.extend(e.get("message") or e.get("Message") if isinstance(e, dict) else e for e in errors)
+    out: list[str] = []
+    for text in texts:
+        if not isinstance(text, str):
+            continue
+        clean = " ".join(_CONTROL.sub(" ", text).split())
+        if len(clean) > MAX_REASON_CHARS:
+            clean = clean[: MAX_REASON_CHARS - 1] + "…"
+        if clean and clean not in out:
+            out.append(clean)
+    return tuple(out[:MAX_REASONS])
+
+
+def _json_or_none(resp: httpx.Response) -> Any:
+    try:
+        return _json(resp)
+    except ValueError:
+        return None
 
 
 @cache
@@ -119,7 +155,13 @@ class MoneyHttp:
         self._rest = rest_version.strip("/")
 
     async def _send(
-        self, method: str, url: str, headers_extra: dict[str, str] | None = None, **kwargs: Any
+        self,
+        method: str,
+        url: str,
+        headers_extra: dict[str, str] | None = None,
+        *,
+        answered_500_is_error: bool = False,
+        **kwargs: Any,
     ) -> httpx.Response:
         for attempt in (1, 2):
             token = await self._tokens.get()
@@ -131,6 +173,10 @@ class MoneyHttp:
             if resp.status_code == 401 and attempt == 1:
                 self._tokens.invalidate(token)
                 continue
+            if resp.status_code == 500 and answered_500_is_error:
+                reasons = refusal_reasons(_json_or_none(resp))
+                if reasons:  # a mutation Money finished with its own error text — an answer, not an outage
+                    raise MoneyError("Money answered 500", reasons=reasons)
             if resp.status_code >= 500 or resp.status_code == 401:
                 raise MoneyUnavailable(f"Money answered {resp.status_code}")
             return resp
@@ -143,14 +189,18 @@ class MoneyHttp:
             f"{self._base}/graphql",
             content=dumps({"query": load_query(name), "variables": variables or {}}),
             headers_extra={"Content-Type": "application/json"},
+            answered_500_is_error=name in REFUSAL_500,
         )
         if resp.status_code != 200:
-            raise MoneyError(f"graphql {name} answered {resp.status_code}")
+            raise MoneyError(
+                f"graphql {name} answered {resp.status_code}", reasons=refusal_reasons(_json_or_none(resp))
+            )
         body = _json(resp)
         if isinstance(body, dict) and "Status" in body and "data" not in body:
             body = {"data": unwrap(body, f"graphql {name}")}
         if body.get("errors"):
-            raise MoneyError(f"graphql {name}: {len(body['errors'])} error(s)")  # never log the payload
+            # never log the payload — Money's texts travel only in `reasons`
+            raise MoneyError(f"graphql {name}: {len(body['errors'])} error(s)", reasons=refusal_reasons(body))
         data = body.get("data")
         if not isinstance(data, dict):
             raise MoneyError(f"graphql {name}: no data")

@@ -11,7 +11,15 @@ from fastapi.responses import JSONResponse
 
 from app.approval import JtiCache
 from app.auth import ReplayCache, verify_request
-from app.backend import CatalogExists, DuplicateNote, MoneyBackend, MoneyError, MoneyUnavailable, WaitingForProbe
+from app.backend import (
+    CatalogExists,
+    DuplicateNote,
+    MoneyBackend,
+    MoneyError,
+    MoneyRefused,
+    MoneyUnavailable,
+    WaitingForProbe,
+)
 from app.config import BridgeSettings, get_settings
 from app.filters import UnsafeFilterValue
 from app.models import Health
@@ -72,6 +80,13 @@ def create_app(settings: BridgeSettings | None = None, backend: MoneyBackend | N
     @app.exception_handler(MoneyError)
     async def _money_error(_: Request, exc: MoneyError) -> JSONResponse:
         return JSONResponse(status_code=502, content={"detail": {"code": "money_error"}})
+
+    @app.exception_handler(MoneyRefused)
+    async def _refused(_: Request, exc: MoneyRefused) -> JSONResponse:
+        """Pilot 2026-12-01: Money refused the koncept and the SMID lookup found nothing — 422 with Money's texts so the
+        person sees why (was 502 `money_error`, shown as „Money neodpovedalo včas“)."""
+        detail = {"code": "money_refused", "reasons": list(exc.reasons)}
+        return JSONResponse(status_code=422, content={"detail": detail})
 
     @app.exception_handler(WaitingForProbe)
     async def _probe(_: Request, exc: WaitingForProbe) -> JSONResponse:

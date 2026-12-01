@@ -30,3 +30,9 @@ MUTATIONS = frozenset({"create_article", "create_received_delivery_note"})
 def test_the_mutation_allowlist_is_exact() -> None:
     present = {p.stem for p in QUERIES.glob("*.graphql") if "mutation" in p.read_text(encoding="utf-8").lower()}
     assert present == MUTATIONS
+
+
+def test_refusal_on_500_only_for_mutations() -> None:
+    from app.gql_client import REFUSAL_500
+
+    assert REFUSAL_500 <= MUTATIONS
