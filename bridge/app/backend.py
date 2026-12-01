@@ -43,7 +43,21 @@ class MoneyUnavailable(Exception):
 
 
 class MoneyError(Exception):
-    """Money answered with an error (GraphQL `errors`, 4xx/5xx other than auth)."""
+    """Money answered with an error (GraphQL `errors`, 4xx/5xx other than auth). `reasons` = Money's own short error
+    texts (pilot 2026-12-01) — never part of `str(exc)`, so they never reach a log line."""
+
+    def __init__(self, message: str = "", *, reasons: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.reasons = reasons
+
+
+class MoneyRefused(Exception):
+    """#247 / D33: Money refused a write and the SMID lookup confirmed nothing was created — the caller may fix the
+    data and send it again. `reasons` go only to the person who approved the write (never logged)."""
+
+    def __init__(self, reasons: tuple[str, ...]) -> None:
+        super().__init__("money refused the write")
+        self.reasons = reasons
 
 
 class CatalogExists(Exception):

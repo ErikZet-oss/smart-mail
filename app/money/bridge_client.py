@@ -48,6 +48,9 @@ from app.money.schemas import (
 )
 
 TIMEOUT = httpx.Timeout(15.0, connect=3.0)
+# Pilot 2026-12-01: the koncept write is several Money calls in the bridge (SMID, duplicate, address, create, read-back,
+# each up to 20 s) — the app must outwait them or a slow Money shows a false „Neistý stav“. Below Cloudflare's 100 s.
+WRITE_TIMEOUT = httpx.Timeout(90.0, connect=3.0)
 FAILS_TO_OPEN = 3
 OPEN_SECONDS = 60.0
 M = TypeVar("M", bound=BaseModel)
@@ -293,7 +296,9 @@ class BridgeClient:
         }
         return await self._model(InvoiceSearch, "/invoices/issued/search", params)
 
-    async def _post(self, path: str, payload: dict[str, Any], approval_token: str) -> Any:
+    async def _post(
+        self, path: str, payload: dict[str, Any], approval_token: str, *, http_timeout: httpx.Timeout | None = None
+    ) -> Any:
         """A write: HMAC over the exact body + the single-use approval JWT. Never retried (MONEY_API §2).
         A refusal raises `BridgeRefused` (status + the bridge's `detail`); transport/5xx → `BridgeUnavailable`."""
         _circuit.check()
@@ -307,7 +312,9 @@ class BridgeClient:
             "X-Approval-Token": approval_token,
         }
         try:
-            resp = await self._http.post(self._base + path, content=body, headers=headers)
+            resp = await self._http.post(
+                self._base + path, content=body, headers=headers, timeout=http_timeout or httpx.USE_CLIENT_DEFAULT
+            )
         except httpx.HTTPError as exc:
             _circuit.failure()
             raise BridgeUnavailable() from exc
@@ -351,9 +358,10 @@ class BridgeClient:
             raise BridgeUnavailable("bridge_contract") from exc
 
     async def create_delivery_note(self, payload: dict[str, Any], approval_token: str) -> DeliveryNoteCreated:
-        """#247 / D33 `CreateReceivedDeliveryNote` as a koncept. 409 `duplicate` / 422 `not_koncept` →
-        `BridgeRefused`; transport errors and 5xx → `BridgeUnavailable` (the caller reconciles by SMID)."""
-        data = await self._post("/delivery-notes/received", payload, approval_token)
+        """#247 / D33 `CreateReceivedDeliveryNote` as a koncept. 409 `duplicate` / 422 `not_koncept` / 422
+        `money_refused` (Money's `reasons`, nothing created — checked by SMID in the bridge) → `BridgeRefused`;
+        transport errors and 5xx → `BridgeUnavailable` (the caller reconciles by SMID). Waits `WRITE_TIMEOUT`."""
+        data = await self._post("/delivery-notes/received", payload, approval_token, http_timeout=WRITE_TIMEOUT)
         try:
             return DeliveryNoteCreated.model_validate(data)
         except ValidationError as exc:

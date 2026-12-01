@@ -15,7 +15,7 @@ import pytest
 import respx
 
 from app.api_backend import ApiBackend, template_from
-from app.backend import DuplicateNote, MoneyUnavailable
+from app.backend import DuplicateNote, MoneyRefused, MoneyUnavailable
 from app.mock import MockBackend, mid
 from app.models import DeliveryNoteIn
 from tests.conftest import make_client
@@ -351,6 +351,81 @@ async def test_247_timeout_and_not_found_stays_an_error() -> None:
     with pytest.raises(MoneyUnavailable):
         await ApiBackend(settings()).create_delivery_note(DeliveryNoteIn.model_validate(note()))
     assert _queries(gql).count("CreateReceivedDeliveryNote") == 1
+
+
+REASON = "Pole Sklad je povinné. Položka 2: artikl nie je skladový."
+
+
+def _envelope(status_code: int, body: dict[str, Any]) -> httpx.Response:
+    return httpx.Response(status_code, json=body)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        _envelope(200, {"errors": [{"message": REASON, "extensions": {"code": "x"}}]}),
+        _envelope(200, {"Status": 0, "Message": REASON, "StackTrace": "at Money.Secret()", "Data": None}),
+        _envelope(400, {"Message": REASON}),
+        _envelope(500, {"Status": 0, "Message": f"  {REASON}\r\n", "StackTrace": "at Money.Secret()"}),
+    ],
+    ids=["graphql-errors", "envelope-status", "http-400", "http-500-with-text"],
+)
+@respx.mock
+async def test_pilot_1201_refusal_is_money_refused_with_reasons_after_one_smid_lookup(answer: httpx.Response) -> None:
+    """Pilot 2026-12-01: Money refused the koncept, the bridge said 502 `money_error` and Smart Mail showed „Money
+    neodpovedalo včas“ without a reason. Money answered + no note with the SMID → `MoneyRefused` with Money's text."""
+    _token(respx.post(f"{BASE}/connect/token"), [0])
+    gql = respx.post(f"{BASE}/graphql")
+    gql.side_effect = [
+        _gql({"ReceivedDeliveryNotes": []}),
+        _gql({"ReceivedDeliveryNotes": []}),
+        answer,
+        _gql({"ReceivedDeliveryNotes": []}),  # the SMID lookup — once
+    ]
+    with pytest.raises(MoneyRefused) as exc:
+        await ApiBackend(settings()).create_delivery_note(DeliveryNoteIn.model_validate(note()))
+    assert exc.value.reasons == (REASON,)
+    assert REASON not in str(exc.value) and "Secret" not in repr(exc.value.reasons)
+    assert _queries(gql).count("CreateReceivedDeliveryNote") == 1 and len(gql.calls) == 4
+
+
+@respx.mock
+async def test_pilot_1201_500_without_text_stays_an_outage() -> None:
+    _token(respx.post(f"{BASE}/connect/token"), [0])
+    gql = respx.post(f"{BASE}/graphql")
+    gql.side_effect = [
+        _gql({"ReceivedDeliveryNotes": []}),
+        _gql({"ReceivedDeliveryNotes": []}),
+        httpx.Response(500, text="<html>Service Unavailable</html>"),
+        _gql({"ReceivedDeliveryNotes": []}),
+    ]
+    with pytest.raises(MoneyUnavailable):
+        await ApiBackend(settings()).create_delivery_note(DeliveryNoteIn.model_validate(note()))
+
+
+class _Refusing(MockBackend):
+    async def create_delivery_note(self, n: DeliveryNoteIn) -> Any:
+        raise MoneyRefused((REASON,))
+
+
+def test_pilot_1201_refusal_answers_422_money_refused_with_reasons() -> None:
+    client = make_client(backend=_Refusing(), approval_jwt_public_key=PUB)
+    body = raw()
+    r = post(client, body, dl_token(body))
+    assert r.status_code == 422
+    assert r.json()["detail"] == {"code": "money_refused", "reasons": [REASON]}
+
+
+def test_pilot_1201_reasons_are_short_clean_and_never_the_stack_trace() -> None:
+    from app.gql_client import MAX_REASON_CHARS, refusal_reasons
+
+    long = "x" * 1000
+    out = refusal_reasons(
+        {"Message": "a\x00b\n c", "StackTrace": "secret", "errors": [{"message": long}, {"message": "a b c"}, "d", 5]}
+    )
+    assert out == ("a b c", "x" * (MAX_REASON_CHARS - 1) + "…", "d")
+    assert refusal_reasons(None) == () and refusal_reasons(["x"]) == ()
+    assert len(refusal_reasons({"errors": [{"message": str(i)} for i in range(20)]})) == 5
 
 
 @respx.mock

@@ -211,6 +211,14 @@ CisloPolozky Zbyva } }`. The received invoice is entered by people in Money as t
   Idempotency `SMID:<id>` in `Poznamka`; before the mutation the bridge looks for a note with this SMID and for a
   note of the same supplier (`Firma_ID`) + `Odkaz` (DL-B3) → 409; never auto-retried, after a timeout the SMID is
   looked up once (reconciliation).
+- **Refusal vs. outage (pilot 2026-12-01):** when Money *answers* the mutation with an error (GraphQL `errors`, envelope
+  `Status` ≠ 1, HTTP 4xx, or HTTP 500 that carries Money's own `Message`) and the SMID lookup finds nothing, the bridge
+  answers **422 `money_refused` with `reasons`** — Money's own texts (`Message` / `errors[].message`, never
+  `StackTrace`; at most 5 × 300 characters, control characters removed). The reasons are shown only to the person on
+  W6h („Money odmietlo zápis: „…““, state `write_failed`, „Skúsiť znova“) and stored with the document; they never
+  reach a log line (they may echo payload values). No answer (timeout, connection error, 5xx without Money's text) →
+  503 `money_unavailable` → W6h „Neistý stav“. The app waits for the write up to **90 s** (`WRITE_TIMEOUT`; reads stay
+  15 s), longer than the bridge's calls to Money, below Cloudflare's 100 s.
 - After create: read back the document (`CisloDokladu`, `Faze`, `Schvaleno`, `Group_ID`, lines with
   `ObsahPolozky{Artikl_ID Sklad_ID}`, totals), compare lines and totals; a mismatch → red banner with the Money number
   „Skontrolujte koncept v Money“ (Smart Mail never deletes or edits it — D33). Supplier address: send `Firma_ID`;

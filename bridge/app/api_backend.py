@@ -25,6 +25,7 @@ from app.backend import (
     DuplicateNote,
     InvoiceQuery,
     MoneyError,
+    MoneyRefused,
     MoneyUnavailable,
     WaitingForProbe,
 )
@@ -846,9 +847,11 @@ class ApiBackend:
             new_id = _uuid(created.get("ID")) if isinstance(created, dict) else None
             if new_id is None:
                 raise MoneyError("CreateReceivedDeliveryNote returned no ID")
-        except (MoneyError, MoneyUnavailable):
+        except (MoneyError, MoneyUnavailable) as exc:
             found = await self._note_by_smid(smid)  # reconciliation — once, never a second create
             if found is None:
+                if isinstance(exc, MoneyError):  # Money answered and nothing has this SMID → a refusal, not a timeout
+                    raise MoneyRefused(exc.reasons) from None
                 raise
             return await self._note_back(_required_uuid(found.get("ID")), reconciled=True)
         return await self._note_back(new_id, reconciled=False)

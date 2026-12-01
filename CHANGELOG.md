@@ -2,6 +2,12 @@
 
 All notable changes. Format: Keep a Changelog; versions follow the build phases (CLAUDE.md §12).
 
+## [Unreleased] — W6h: Money odmietlo zápis → dôvod z Money, nie „Neistý stav“
+
+- Pilot 1. 12. (Madal Bal, Nitra): keď Money koncept dodacieho listu odmietlo, most to hlásil ako chybu servera a appka ukázala žltý „Neistý stav – Money neodpovedalo včas“ bez dôvodu; „Overiť teraz“ potom skončilo rovnako. Teraz most po odmietnutí (a overení podľa SMID, že nič nevzniklo) vráti text chyby z Money a W6h ukáže červený pruh „Money odmietlo zápis: „…dôvod z Money…“ Doklad nevznikol…“ s tlačidlom „Skúsiť znova“. Text sa nikdy nezapisuje do logov. „Neistý stav“ ostáva len pre skutočný výpadok spojenia.
+- Appka pri zápise dodacieho listu čaká na most až 90 s (predtým 15 s), aby pomalé Money nespôsobilo falošný „Neistý stav“. Čítania z Money ostávajú na 15 s.
+- Po nasadení treba aktualizovať server aj most (Windows).
+
 ## [Unreleased] — W6h / M13b: „Vybrať dodávateľa z Money“
 
 - Pilot 1. 12. (Erik): v doklade sa dá dodávateľ priradiť ručne. Pod blokom Dodávateľ je odkaz „Vybrať dodávateľa z Money“ (alebo „Zmeniť dodávateľa“), okno hľadá v adresári Money podľa názvu, kódu, IČO, DIČ aj IČ DPH (aj s medzerami a predponou CZ/SK). Po priradení sa riadky znova spárujú s kódmi tohto dodávateľa. Môžu to robiť tí, čo potvrdzujú párovanie (Nastavenia › Nákup a sklad). Hľadanie firiem (aj „Priradiť k firme“ v pošte) teraz nájde firmu aj podľa DIČ / IČ DPH a IČO v ľubovoľnom zápise.
