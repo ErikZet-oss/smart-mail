@@ -49,3 +49,62 @@ async def find_supplier(db: AsyncSession, ico: str | None) -> MoneyCompany | Non
     by_ico = [c for c in rows if ico_key(c.ico) == key]
     best = by_ico or list(rows)
     return best[0] if best else None
+
+
+# ----- pilot 2026-12-01 (NÁSTROJE CZ 32608172): the extraction missed a clearly printed „Dodavatel: IČO 27674207“ -----
+
+_LABELLED = re.compile(
+    r"\b(?:I[ČC]O|I[ČC]|D[IÍ][ČC]|I[ČC]\s*DPH|USt-?Id(?:Nr)?\.?|VAT(?:\s*(?:No|ID|Reg))?\.?)\s*[:.#]?\s*"
+    r"((?:[A-Z]{2}\s?)?\d(?:[\d ]{5,12})\d)",
+    re.IGNORECASE,
+)
+_WORD = re.compile(r"[a-z0-9]{3,}")
+_LEGAL = frozenset(
+    {"sro", "spol", "s.r.o", "a.s", "gmbh", "kft", "group", "slovakia", "slovensko", "czech", "republic"}
+)
+
+
+_CUSTOMER = re.compile(
+    r"(?:Odb[eě]rate[lľ]|P[řr][ií]jemce|Kupuj[ií]c[ií]|Customer|Kunde|Rechnungsempf[aä]nger|Bill\s*to)[^\n]*",
+    re.IGNORECASE,
+)
+
+
+def labelled_numbers(text: str | None, *, skip_customer: bool = False) -> list[str]:
+    """Company numbers printed after a label (IČO / IČ / DIČ / IČ DPH / USt-IdNr / VAT), in the order of the text.
+    `skip_customer`: leave out numbers on a line labelled as the customer (Odběratel, Příjemce …) — that is Smart."""
+    out: list[str] = []
+    text = text or ""
+    customer = [m.span() for m in _CUSTOMER.finditer(text)] if skip_customer else []
+    for m in _LABELLED.finditer(text):
+        if any(a <= m.start() < b for a, b in customer):
+            continue
+        key = ico_key(m.group(1))
+        if 6 <= len(key) <= 12 and key.isdigit() and key not in out:
+            out.append(key)
+    return out
+
+
+def _words(name: str | None) -> set[str]:
+    from app.purchasing.catalog import norm
+
+    return {w for w in _WORD.findall(norm(name).replace(".", "")) if w not in _LEGAL}
+
+
+async def supplier_from_text(db: AsyncSession, text: str | None, supplier_name: str | None) -> MoneyCompany | None:
+    """The supplier's Money card from the labelled numbers in the document text — a fallback when the extraction gave
+    no (or an unknown) IČO. Only an unambiguous answer: the one card whose name shares a word with the extracted
+    supplier name, or — without a name — the only card the numbers lead to. Smart's own card (the customer block of
+    the same document) makes it ambiguous, so it is never picked by accident."""
+    cards: dict[object, MoneyCompany] = {}
+    for number in labelled_numbers(text, skip_customer=True):
+        card = await find_supplier(db, number)
+        if card is not None:
+            cards.setdefault(card.money_id, card)
+    if not cards:
+        return None
+    wanted = _words(supplier_name)
+    if wanted:
+        named = [c for c in cards.values() if wanted & _words(c.name)]
+        return named[0] if len(named) == 1 else None
+    return next(iter(cards.values())) if len(cards) == 1 else None
