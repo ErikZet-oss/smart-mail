@@ -2,6 +2,10 @@
 
 All notable changes. Format: Keep a Changelog; versions follow the build phases (CLAUDE.md §12).
 
+## [Unreleased] — W6h: zrozumiteľné chyby pri ukladaní riadku
+
+- Pilot 1. 12. (nitra@): okno riadku hlásilo len „Uloženie sa nepodarilo. Skúste znova.“ aj pri dôvodoch, ktoré opakovanie nevyrieši. Teraz povie, že rola nemôže potvrdzovať párovanie (a kde to správca povolí), že doklad sa už nedá upravovať, že Money je dočasne nedostupné, atď.
+
 ## [Unreleased] — Jednotky „sks“ (sto kusov) sa prepočítajú na kusy
 
 - Pilot 1. 12. (HOPE fix ES/2026/3453, „1 sks = 100 ks“): riadky v jednotke sks sa zapísali ako kusy (55 namiesto 5 500 ks). Párovanie teraz prepočíta jednotky, ktoré sú pevný počet kusov (sks = 100, tks = 1000, „100 ks“, „1000 ks“), alebo podľa legendy na doklade („1 sks = 100 ks“, „bal. á 200 ks“ – extrakcia ju vyčíta do `unit_pieces`, nikdy nehádá; údaj „Balení“ sa neberie). Prepočet sa zobrazí pri riadku („55 sks × 100“), cena sa porovnáva za kus a v okne riadku je prepočet predvyplnený. Celková cena riadku sa nemení, množstvo sa nikdy nezaokrúhľuje na balenia (D17).
