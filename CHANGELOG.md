@@ -9,6 +9,9 @@ All notable changes. Format: Keep a Changelog; versions follow the build phases 
 ## [Unreleased] — M13b: „Originál dokladu“ aj na mobile
 
 - Pilot 1. 12.: na mobile sa PDF dodávateľa z dokladu nedalo otvoriť (tlačidlo bolo len v desktopovom paneli). Na mobile je teraz „Originál dokladu“ v spodnej lište vedľa súhrnu kontrol, otvorí náhľad PDF.
+## [Unreleased] — Dodávatelia z EÚ bez DPH: spôsob výpočtu DPH zo vzoru
+
+- Pilot 26. 11. (test `--koncept`, koncept 302600980 vs. vzor 302600719): dodací list dodávateľa z EÚ má v Money v hlavičke „Spôsob výpočtu DPH“ 2, na položke typ ceny 2 („Iba základ“) a vlastnú predkontáciu. Appka teraz zo vzoru preberá aj `ZpusobVypoctuDPH` (hlavička) a `Predkontace_ID` položky; predtým Money na koncepte dopočítal 23 % DPH. Po aktualizácii treba vzory načítať znova („Overiť nastavenie v Money“).
 
 ## [Unreleased] — DL-B7 sa prepočíta pri každej kontrole
 
