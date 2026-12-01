@@ -82,13 +82,8 @@ export function handleGlobalError(error: ApiError, currentPath: string, navigate
   }
 }
 
-export const ROUTER_FUTURE = {
-  v7_relativeSplatPath: true,
-  v7_fetcherPersist: true,
-  v7_normalizeFormMethod: true,
-  v7_partialHydration: true,
-  v7_skipActionErrorRevalidation: true,
-} as const;
+/** React Router 7: the former v7_* future flags are the default behaviour now — nothing to opt into. */
+export const ROUTER_FUTURE = {} as const;
 
 export function createRouter() {
   return createBrowserRouter(routeObjects, { future: ROUTER_FUTURE });
