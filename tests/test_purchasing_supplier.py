@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.money.models import MoneyCompany
@@ -91,3 +92,72 @@ async def test_DL_B7_stale_result_from_the_extraction_is_recomputed_on_refresh(d
     await refresh_checks(db, doc, lines)
     b7 = [c for c in doc.validation if c["id"] == "DL-B7"]
     assert len(b7) == 1 and b7[0]["params"] == {"rate": "0", "lines": "519.38", "document": "545.60"}
+
+
+# ----- pilot 2026-12-01: the extraction missed a printed „Dodavatel: IČO …“ — the PDF text is read for it -----
+
+TEXT = """Faktura - Daňový doklad 32600001
+Fiktivní nástroje s.r.o.  Dodavatel: IČO 87654321  DIČ CZ87654321
+Odběratel: SMART spol. s r.o. IČO 11223344 DIČ SK2020000000
+IČ DPH: SK2020000000"""
+
+
+def test_DL_B2_labelled_numbers_in_text_order() -> None:
+    from app.purchasing.supplier import labelled_numbers
+
+    assert labelled_numbers(TEXT) == ["87654321", "11223344", "2020000000"]
+    assert labelled_numbers(TEXT, skip_customer=True) == ["87654321", "2020000000"]  # the Odběratel line is Smart
+    assert labelled_numbers("Telefon 491 615 785, Strana 1") == []  # numbers without a label are never taken
+    assert labelled_numbers(None) == []
+
+
+async def test_DL_B2_supplier_from_text_only_when_unambiguous(db: AsyncSession) -> None:
+    from app.purchasing.supplier import supplier_from_text
+
+    supplier = _company("FIKTIVNÍ NÁSTROJE s.r.o.", ico="87654321")
+    own = _company("SMART spol. s r.o.", ico="11223344")  # the customer's own card in the address book
+    db.add_all([supplier, own])
+    await db.commit()
+    found = await supplier_from_text(db, TEXT, "Fiktivní nástroje, s.r.o.")
+    assert found is not None and found.money_id == supplier.money_id
+    found = await supplier_from_text(db, TEXT, None)  # the customer's line is skipped → one card left
+    assert found is not None and found.money_id == supplier.money_id
+    two = TEXT.replace("Odběratel:", "")  # without the label both cards are candidates → nobody guesses
+    assert await supplier_from_text(db, two, None) is None
+    assert await supplier_from_text(db, TEXT, "Úplne iná firma") is None
+    only = TEXT.split("Odběratel")[0]
+    found = await supplier_from_text(db, only, None)
+    assert found is not None and found.money_id == supplier.money_id
+
+
+async def test_DL_B2_resolved_from_the_pdf_text_once_on_refresh(
+    db: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.purchasing import item_matching
+
+    reads: list[str] = []
+    monkeypatch.setattr(item_matching.storage, "get_bytes", lambda _s, key: reads.append(key) or b"%PDF")
+    monkeypatch.setattr(item_matching, "pdf_text", lambda _data: TEXT)
+    supplier = _company("FIKTIVNÍ NÁSTROJE s.r.o.", ico="87654321")
+    db.add(supplier)
+    doc = SupplierDocument(
+        source="mail", kind="invoice", filename="fa.pdf", content_type="application/pdf", sha256="2" * 64,
+        storage_key="docs/fa.pdf", status="missing_data", supplier_name="Fiktivní nástroje s.r.o.",
+        supplier_ico=None, extract_method="pdf_llm", extracted={},
+        validation=[{"id": "DL-B2", "level": "blocking", "params": {"reason": "no_ico", "ico": None}}],
+    )  # fmt: skip
+    db.add(doc)
+    await db.commit()
+    await refresh_checks(db, doc, [])
+    assert doc.supplier_money_id == supplier.money_id and doc.supplier_ico == "87654321"
+    assert not [c for c in doc.validation if c["id"] == "DL-B2"]
+    other = SupplierDocument(
+        source="mail", kind="invoice", filename="fb.pdf", content_type="application/pdf", sha256="3" * 64,
+        storage_key="docs/fb.pdf", status="missing_data", supplier_name="Neznáma s.r.o.", extract_method="pdf_llm",
+        extracted={}, validation=[],
+    )  # fmt: skip
+    db.add(other)
+    await db.commit()
+    await refresh_checks(db, other, [])
+    await refresh_checks(db, other, [])
+    assert other.supplier_money_id is None and reads == ["docs/fa.pdf", "docs/fb.pdf"]  # one read per document

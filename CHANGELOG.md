@@ -5,6 +5,9 @@ All notable changes. Format: Keep a Changelog; versions follow the build phases 
 ## [Unreleased] — W6h / M13b: „Vybrať dodávateľa z Money“
 
 - Pilot 1. 12. (Erik): v doklade sa dá dodávateľ priradiť ručne. Pod blokom Dodávateľ je odkaz „Vybrať dodávateľa z Money“ (alebo „Zmeniť dodávateľa“), okno hľadá v adresári Money podľa názvu, kódu, IČO, DIČ aj IČ DPH (aj s medzerami a predponou CZ/SK). Po priradení sa riadky znova spárujú s kódmi tohto dodávateľa. Môžu to robiť tí, čo potvrdzujú párovanie (Nastavenia › Nákup a sklad). Hľadanie firiem (aj „Priradiť k firme“ v pošte) teraz nájde firmu aj podľa DIČ / IČ DPH a IČO v ľubovoľnom zápise.
+## [Unreleased] — Dodávateľ z textu PDF, keď ho extrakcia nenašla
+
+- Pilot 1. 12. (NÁSTROJE CZ 32608172): „Na doklade sa nenašlo IČO dodávateľa“, hoci je jasne vytlačené („Dodavatel: IČO 27674207“). Keď extrakcia IČO nevráti (alebo ho Money nepozná), appka raz prečíta text PDF, nájde čísla za IČO / IČ / DIČ / IČ DPH (riadky odberateľa – Smart – preskočí) a priradí kartu z Money, len ak je jednoznačná (zhoda s názvom dodávateľa, alebo jediná karta). Stane sa to pri otvorení dokladu alebo „Znova spárovať“, ešte pred párovaním položiek.
 
 ## [Unreleased] — W6h: zrozumiteľné chyby pri ukladaní riadku
 

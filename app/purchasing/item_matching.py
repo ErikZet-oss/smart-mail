@@ -28,6 +28,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.guards import check
 from app.auth.models import Branch
+from app.core.config import get_settings
+from app.mail import storage
 from app.money.agenda import invalid_branch_ids
 from app.money.bridge_client import BridgeClient, BridgeUnavailable
 from app.money.cache_sync import save_supplier_codes
@@ -36,7 +38,8 @@ from app.money.schemas import Article, SupplierCode
 from app.purchasing import delivery_note, org_settings
 from app.purchasing.models import DocumentLine, SupplierDocument, SupplierItemMapping
 from app.purchasing.numbers import normalize_code
-from app.purchasing.supplier import find_supplier
+from app.purchasing.pdf_extract import pdf_text
+from app.purchasing.supplier import find_supplier, supplier_from_text
 from app.purchasing.validation import recap_checks
 from app.purchasing.variants import variants_of
 
@@ -243,12 +246,7 @@ async def target_warehouse(db: AsyncSession, doc: SupplierDocument) -> str | Non
 
 async def refresh_checks(db: AsyncSession, doc: SupplierDocument, lines: list[DocumentLine]) -> None:
     """Replace the matching checks in `doc.validation` and recompute the review status."""
-    if doc.supplier_money_id is None and doc.supplier_ico:
-        # pilot 2026-11-25: the supplier may have been added to Money (or the cache synced) after the extraction
-        company = await find_supplier(db, doc.supplier_ico)
-        if company is not None:
-            doc.supplier_money_id = company.money_id
-            log.info("purchasing.supplier_resolved", document_id=str(doc.id))
+    await resolve_supplier(db, doc)
     keep = [
         c
         for c in (doc.validation or [])
@@ -348,8 +346,28 @@ async def supplier_codes_for(
     return codes
 
 
+async def resolve_supplier(db: AsyncSession, doc: SupplierDocument) -> None:
+    """The supplier's Money card when the document has none yet: by the extracted IČO (the card may have been added
+    or synced after the extraction, pilot 2026-11-25), else from the labelled numbers in the PDF text (the extraction
+    missed a printed IČO, pilot 2026-12-01) — read once per document, only an unambiguous card is taken."""
+    if doc.supplier_money_id is not None:
+        return
+    company = await find_supplier(db, doc.supplier_ico) if doc.supplier_ico else None
+    if company is None and doc.extract_method == "pdf_llm" and not (doc.extracted or {}).get("_supplier_from_text"):
+        doc.extracted = {**(doc.extracted or {}), "_supplier_from_text": True}  # one attempt per document
+        data = storage.get_bytes(get_settings(), doc.storage_key)
+        text = pdf_text(data) if data else None
+        company = await supplier_from_text(db, text, doc.supplier_name)
+        if company is not None:
+            doc.supplier_ico = (company.ico or doc.supplier_ico or "")[:16] or None
+    if company is not None:
+        doc.supplier_money_id = company.money_id
+        log.info("purchasing.supplier_resolved", document_id=str(doc.id))
+
+
 async def match_document(db: AsyncSession, bridge: BridgeClient, doc: SupplierDocument) -> bool:
     """Run the cascade for every goods line not decided by a person. False = Money unavailable (nothing changed)."""
+    await resolve_supplier(db, doc)  # before the cascade: the supplier codes need the supplier
     lines = await load_lines(db, doc)
     warehouse = await target_warehouse(db, doc)
     learned: dict[str, SupplierItemMapping] = {}
