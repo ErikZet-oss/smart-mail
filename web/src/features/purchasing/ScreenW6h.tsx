@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   ArrowLeft,
+  Building2,
   CheckCircle2,
   ChevronDown,
   Database,
@@ -32,6 +33,7 @@ import { day } from '../money/moneyApi';
 import { useFeaturesState } from '../system/features';
 import { checkText } from './checkText';
 import { LineDrawer } from './LineDrawer';
+import { SupplierDialog } from './SupplierDialog';
 import { WriteDialog } from './WriteDialog';
 import {
   addDec,
@@ -135,6 +137,7 @@ export function ScreenW6h() {
     onError: () => toasts.error(t('w6h.write.errors.generic')),
   });
   const [confirm, setConfirm] = useState(false);
+  const [supplierPick, setSupplierPick] = useState(false);
   // D33 (#247): the click in the confirm dialog is the approval; the backend re-runs every check (DL-B1–B11)
   const write = useMutation({
     mutationFn: (version: number) => createInMoney(id, version),
@@ -173,6 +176,8 @@ export function ScreenW6h() {
   const openLine = d && open != null ? d.items.find((l) => l.line_no === open) : undefined;
   const w = d?.write ?? null;
   const created = w?.state === 'created';
+  // „Vybrať dodávateľa“ (pilot 2026-12-01): only while the lines can still change; the API checks the role
+  const canPickSupplier = !!d && ['needs_review', 'missing_data', 'write_failed'].includes(d.status);
   const moneyDuplicate = checks.find((c) => c.id === 'DL-B3' && c.params.money);
   // DL-B1 (branch settings) / DL-B6 (template): the banner names the branch and what is missing (pilot 2026-11-23)
   const noTemplate = checks.find((c) => c.level === 'blocking' && (c.id === 'DL-B6' || c.id === 'DL-B1'));
@@ -371,7 +376,12 @@ export function ScreenW6h() {
             <div className="flex min-h-0 flex-1">
               <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto pb-24 md:pb-0">
                 {mobile ? (
-                  <MobileCard d={d} goods={goods} onOpen={setOpen} />
+                  <MobileCard
+                    d={d}
+                    goods={goods}
+                    onOpen={setOpen}
+                    onPickSupplier={canPickSupplier ? () => setSupplierPick(true) : undefined}
+                  />
                 ) : (
                   <>
                     <nav className="flex gap-6 border-b border-border-default px-6" aria-label={t('w6h.title')}>
@@ -379,7 +389,7 @@ export function ScreenW6h() {
                         {t('w6h.tabs.general')}
                       </span>
                     </nav>
-                    <HeaderGrid d={d} />
+                    <HeaderGrid d={d} onPickSupplier={canPickSupplier ? () => setSupplierPick(true) : undefined} />
                     <section className="border-t border-border-default">
                       <div className="flex gap-6 px-6">
                         {(['items', 'fees'] as const).map((tab) => (
@@ -479,6 +489,16 @@ export function ScreenW6h() {
                 )}
               </div>
             ) : null}
+            {supplierPick ? (
+              <SupplierDialog
+                d={d}
+                onClose={() => setSupplierPick(false)}
+                onSaved={(next) => {
+                  qc.setQueryData(documentKey(id), next);
+                  setSupplierPick(false);
+                }}
+              />
+            ) : null}
             {confirm ? (
               <WriteDialog
                 d={d}
@@ -571,7 +591,7 @@ function Group({ title }: { title: string }) {
   );
 }
 
-function HeaderGrid({ d }: { d: DocumentDetail }) {
+function HeaderGrid({ d, onPickSupplier }: { d: DocumentDetail; onPickSupplier?: () => void }) {
   const { t } = useTranslation();
   const first = d.items.find((l) => !l.is_fee);
   const L = (k: string) => t(`w6h.f.${k}`);
@@ -638,6 +658,17 @@ function HeaderGrid({ d }: { d: DocumentDetail }) {
         ) : (
           <Banner kind="warning" message={t('w6h.supplierMissing')} />
         )}
+        {onPickSupplier ? (
+          <button
+            type="button"
+            onClick={onPickSupplier}
+            className="type-label inline-flex w-fit items-center gap-2 text-brand-primary-600 hover:underline"
+            data-testid="w6h-supplier-pick"
+          >
+            <Building2 size={16} aria-hidden="true" />
+            {d.supplier ? t('w6h.supplierPick.change') : t('w6h.supplierPick.open')}
+          </button>
+        ) : null}
         <table className="type-small w-full max-w-[490px] border border-border-default" data-testid="w6h-vat">
           <thead className="bg-bg-subtle text-text-secondary">
             <tr>
@@ -875,7 +906,17 @@ function MobileGroup({ title, rows }: { title: string; rows: [string, ReactNode]
   );
 }
 
-function MobileCard({ d, goods, onOpen }: { d: DocumentDetail; goods: DocLine[]; onOpen: (n: number) => void }) {
+function MobileCard({
+  d,
+  goods,
+  onOpen,
+  onPickSupplier,
+}: {
+  d: DocumentDetail;
+  goods: DocLine[];
+  onOpen: (n: number) => void;
+  onPickSupplier?: () => void;
+}) {
   const { t } = useTranslation();
   const L = (k: string) => t(`w6h.f.${k}`);
   const vat = d.vat_recap[0];
@@ -897,6 +938,17 @@ function MobileCard({ d, goods, onOpen }: { d: DocumentDetail; goods: DocLine[];
           [`${L('ico')} · ${L('dic')}`, `${d.supplier?.ico ?? d.supplier_ico ?? '–'} · ${d.supplier?.dic ?? '–'}`],
         ]}
       />
+      {onPickSupplier ? (
+        <button
+          type="button"
+          onClick={onPickSupplier}
+          className="type-label -mt-1 inline-flex min-h-11 w-fit items-center gap-2 text-brand-primary-600"
+          data-testid="m13b-supplier-pick"
+        >
+          <Building2 size={16} aria-hidden="true" />
+          {d.supplier ? t('w6h.supplierPick.change') : t('w6h.supplierPick.open')}
+        </button>
+      ) : null}
       <MobileGroup
         title={L('date')}
         rows={[

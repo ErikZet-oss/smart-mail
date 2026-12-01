@@ -28,6 +28,11 @@ def _norm(col: Any) -> Any:
     return func.regexp_replace(func.upper(func.coalesce(col, "")), "[^0-9A-Z]", "", "g")
 
 
+def number_columns() -> list[Any]:
+    """IČO, DIČ and IČ DPH of a card — upper-case letters and digits only, for a match in any spelling."""
+    return [_norm(MoneyCompany.ico), _norm(MoneyCompany.dic), _norm(MoneyCompany.icdph)]
+
+
 async def find_supplier(db: AsyncSession, ico: str | None) -> MoneyCompany | None:
     """Active company whose IČO (preferred), DIČ or IČ DPH is the document's number — with or without a country
     prefix. Several cards → the IČO match first, then the oldest card (stable)."""

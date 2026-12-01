@@ -406,3 +406,58 @@ async def test_4b_sks_lines_are_received_in_pieces_and_the_price_check_compares_
     assert two["qty"] == "55.000" and two["unit"] == "sks"  # the document's own values stay as printed
     assert two["pieces_per_unit"] == "100"  # the drawer's default factor
     assert not [c for c in detail["checks"] if c["id"] == "DL-W1"]  # 0,0079 vs 0,0080 per piece: −1,3 %
+
+
+# ----- pilot 2026-12-01 (Erik): „Vybrať dodávateľa“ — the person assigns the supplier's Money card -----
+
+
+async def test_DL_B2_person_picks_the_supplier_card_and_lines_are_matched_with_its_codes(
+    client: Client, db: AsyncSession, mail_server: FakeMailServer, money_on: None
+) -> None:
+    from app.core.audit import AuditLog
+    from app.money.models import MoneyCompany
+    from tests.test_purchasing_4a import NOW
+
+    await _signed_in(client, db, mail_server, role=Role.warehouse)
+    doc_id = await _doc(client)  # no card for the document's IČO in the cache → DL-B2
+    other = uuid.uuid4()
+    db.add(
+        MoneyCompany(money_id=other, code="D9", name="Fiktívny dodávateľ CZ s.r.o.", ico="87654321", dic="CZ87654321",
+                     emails=[], connections=[], active=True, synced_at=NOW)
+    )  # fmt: skip
+    await db.commit()
+    detail = (await client.get(f"/api/purchasing/documents/{doc_id}")).json()
+    assert [c for c in detail["checks"] if c["id"] == "DL-B2"]
+    found = (await client.get("/api/money/companies/search", params={"q": "CZ 876 54 321"})).json()
+    assert [c["money_id"] for c in found] == [str(other)]  # IČO in any spelling, also via DIČ
+    ArticleBridge.codes = [
+        SupplierCode(article_id=A_NUT, supplier_id=other, code="934 10 A2", name=None, last_price=None, unit="bal",
+                     article_unit="ks", article_unit_qty=Decimal("200"))
+    ]  # fmt: skip
+    url = f"/api/purchasing/documents/{doc_id}/supplier"
+    stale = await client.send_json("PUT", url, {"money_id": str(other), "version": detail["version"] - 1})
+    assert stale.status_code == 409
+    unknown = await client.send_json("PUT", url, {"money_id": str(uuid.uuid4()), "version": detail["version"]})
+    assert unknown.status_code == 422 and unknown.json()["detail"]["code"] == "supplier_not_found"
+    r = await client.send_json("PUT", url, {"money_id": str(other), "version": detail["version"]})
+    assert r.status_code == 200, r.text
+    after = r.json()
+    assert after["supplier"]["name"] == "Fiktívny dodávateľ CZ s.r.o." and after["version"] > detail["version"]
+    assert not [c for c in after["checks"] if c["id"] == "DL-B2"]
+    two = after["items"][1]
+    assert (two["match_method"], two["article_id"]) == ("supplier_code", str(A_NUT))  # the new supplier's codes
+    log = await db.scalar(select(AuditLog).where(AuditLog.action == "purchasing.document_supplier"))
+    assert log is not None and log.details["after"] == str(other)
+
+
+async def test_DL_B2_picking_the_supplier_needs_the_confirm_role(
+    client: Client, db: AsyncSession, mail_server: FakeMailServer, money_on: None
+) -> None:
+    await _signed_in(client, db, mail_server, role=Role.accounting)  # Settings 14 default: Sklad + Správca
+    await _supplier(db)
+    doc_id = await _doc(client)
+    detail = (await client.get(f"/api/purchasing/documents/{doc_id}")).json()
+    r = await client.send_json(
+        "PUT", f"/api/purchasing/documents/{doc_id}/supplier", {"money_id": str(SUPPLIER), "version": detail["version"]}
+    )
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "confirm_role_not_allowed"

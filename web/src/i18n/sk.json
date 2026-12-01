@@ -2414,6 +2414,16 @@
       }
     },
     "original": "Originál dokladu",
+    "supplierPick": {
+      "open": "Vybrať dodávateľa z Money",
+      "change": "Zmeniť dodávateľa",
+      "title": "Dodávateľ z adresára Money",
+      "onDocument": "Na doklade: {{name}} · IČO {{ico}}",
+      "search": "Hľadať názov, IČO, DIČ alebo kód firmy…",
+      "hint": "Zadajte aspoň 2 znaky.",
+      "empty": "V adresári Money sa nič nenašlo – skúste časť názvu alebo IČO.",
+      "save": "Priradiť dodávateľa"
+    },
     "converted": "{{qty}} {{unit}} × {{factor}}",
     "hide": "Nie je faktúra – skryť",
     "hideHint": "Potvrdenie objednávky alebo iný doklad, ktorý sa neprijíma – skryje sa zo zoznamu Dodacie listy (filter Skryté ho ukáže).",
@@ -2616,7 +2626,8 @@
       "money_disabled": "Napojenie na Money je vypnuté.",
       "money_circuit_open": "Money je dočasne nedostupné – skúste to o chvíľu.",
       "waiting_for_probe": "Money ešte nie je overené – skúste to o chvíľu.",
-      "bridge_contract": "Most do Money vrátil neočakávanú odpoveď – skúste to znova, prípadne aktualizujte most."
+      "bridge_contract": "Most do Money vrátil neočakávanú odpoveď – skúste to znova, prípadne aktualizujte most.",
+      "supplier_not_found": "Firma v adresári Money nie je (alebo je neaktívna)."
     }
   },
   "goods": {
