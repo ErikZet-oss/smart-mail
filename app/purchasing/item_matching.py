@@ -67,10 +67,48 @@ def _same_unit(a: str | None, b: str | None) -> bool:
     return bool(a and b and a.strip().lower().rstrip(".") == b.strip().lower().rstrip("."))
 
 
-def unit_factor(line_unit: str | None, sc: SupplierCode) -> Decimal:
+# Units that are a fixed number of pieces (pilot 2026-12-01: HOPE fix invoices in „sks“ = sto kusů, „1 sks = 100 ks“).
+PIECE_UNITS = frozenset({"ks", "kus", "kusy", "kusov", "pcs", "pc", "st", "stk", "stück", "szt"})
+MULTIPLE_UNITS: dict[str, Decimal] = {
+    "sks": Decimal(100),
+    "100ks": Decimal(100),
+    "100 ks": Decimal(100),
+    "100pcs": Decimal(100),
+    "tks": Decimal(1000),
+    "1000ks": Decimal(1000),
+    "1000 ks": Decimal(1000),
+    "1000pcs": Decimal(1000),
+}
+
+
+def _unit_key(unit: str | None) -> str:
+    return " ".join((unit or "").strip().lower().rstrip(".").split())
+
+
+def pieces_per_unit(line: DocumentLine) -> Decimal | None:
+    """Pieces in one unit of the line: as the document says it (`unit_pieces`, e.g. „1 sks = 100 ks“) or a unit that is
+    a fixed number of pieces (sks = 100, tks = 1000, „100 ks“). None = a unit of its own (bal, kg, m …) or pieces."""
+    said = (line.raw or {}).get("unit_pieces")
+    if said not in (None, ""):
+        try:
+            value = Decimal(str(said))
+        except ArithmeticError:
+            value = ONE
+        if value > 1:
+            return value
+    return MULTIPLE_UNITS.get(_unit_key(line.unit))
+
+
+def _is_pieces(unit: str | None) -> bool:
+    return unit is None or _unit_key(unit) in PIECE_UNITS
+
+
+def unit_factor(line_unit: str | None, sc: SupplierCode, pieces: Decimal | None = None) -> Decimal:
     """How many article units one line unit is. Unknown → 1 (shown to the user, never guessed further)."""
     if _same_unit(line_unit, sc.article_unit):
         return ONE
+    if pieces is not None and _is_pieces(sc.article_unit):
+        return pieces  # 55 sks → 5 500 ks (the document's own unit, D17: never a packaging rounding)
     if sc.article_unit_qty and sc.article_unit_qty > 0 and (line_unit is None or _same_unit(line_unit, sc.unit)):
         return sc.article_unit_qty
     return ONE
@@ -106,6 +144,10 @@ def article_snapshot(a: Article, kind: str | None = None) -> dict[str, Any]:
     }
 
 
+def _plain_factor(article: Article, pieces: Decimal | None) -> Decimal:
+    return pieces if pieces is not None and _is_pieces(article.unit) else ONE
+
+
 @dataclass(slots=True)
 class Result:
     article_id: uuid.UUID | None
@@ -122,9 +164,10 @@ async def _match_line(
     learned: dict[str, SupplierItemMapping],
 ) -> Result:
     norm = normalize_code(line.supplier_code)
+    pieces = pieces_per_unit(line)
     if norm and norm in codes:
         sc = codes[norm]
-        return Result(sc.article_id, "supplier_code", unit_factor(line.unit, sc), [], sc.last_price)
+        return Result(sc.article_id, "supplier_code", unit_factor(line.unit, sc, pieces), [], sc.last_price)
     if norm and norm in learned:
         m = learned[norm]
         return Result(m.article_id, "learned", m.unit_factor, [])
@@ -132,12 +175,12 @@ async def _match_line(
     if ean:
         found = await bridge.search_articles(ean=ean)
         if len(found) == 1:
-            return Result(found[0].id, "ean", ONE, [])
+            return Result(found[0].id, "ean", _plain_factor(found[0], pieces), [])
     code = _safe(line.supplier_code)
     if code:
         found = await bridge.search_articles(code=code)
         if len(found) == 1:
-            return Result(found[0].id, "our_code", ONE, [])
+            return Result(found[0].id, "our_code", _plain_factor(found[0], pieces), [])
     text = _text(line.name)
     found = await bridge.search_articles(q=text) if text else []
     return Result(None, "none", None, [_candidate(a) for a in found[:5]])
@@ -161,7 +204,10 @@ def line_checks(
     for ln in goods:
         last = (ln.raw or {}).get("_last_price")
         if ln.match_method == "supplier_code" and last is not None and ln.unit_price is not None:
-            pct = price_diff_pct(ln.unit_price, Decimal(str(last)))
+            # the last price is per supplier unit (bal …); a unit of N pieces (0,79 €/sks) compares per piece
+            pieces = pieces_per_unit(ln)
+            price = ln.unit_price / pieces if pieces else ln.unit_price
+            pct = price_diff_pct(price, Decimal(str(last)))
             if pct is not None and abs(pct) > price_pct:
                 out.append(check("DL-W1", "warning", line=ln.line_no, x=str(pct), last=str(last)))
         if ln.match_method == "learned":

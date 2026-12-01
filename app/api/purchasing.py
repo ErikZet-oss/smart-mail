@@ -41,6 +41,7 @@ from app.purchasing.item_matching import (
     mark_non_stock,
     match_document,
     needs_matching,
+    pieces_per_unit,
     refresh_checks,
 )
 from app.purchasing.models import DocumentLine, SupplierDocument
@@ -102,6 +103,7 @@ class LineOut(BaseModel):
     article_id: str | None = None
     match_method: str | None = None
     unit_factor: str | None = None
+    pieces_per_unit: str | None = None  # „1 sks = 100 ks“ → 100: the drawer's default unit factor (pilot 2026-12-01)
     warehouse_id: str | None = None
     candidates: list[dict[str, Any]] = []
     article: dict[str, Any] | None = None  # Money article snapshot: name, catalog, ean, unit, code
@@ -315,6 +317,7 @@ def _line(ln: DocumentLine, wh_codes: dict[str, str]) -> LineOut:
         article_id=_s(ln.article_id),
         match_method=ln.match_method,
         unit_factor=_s(ln.unit_factor),
+        pieces_per_unit=_s(pieces_per_unit(ln)),
         warehouse_id=_s(ln.warehouse_id),
         candidates=ln.candidates or [],
         article=(ln.raw or {}).get("_article"),

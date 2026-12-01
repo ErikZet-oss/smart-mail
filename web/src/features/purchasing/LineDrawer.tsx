@@ -68,7 +68,9 @@ export function LineDrawer({
     current && current.kind !== 'main' ? current : line.candidates[0] ? toPick(line.candidates[0]) : null,
   );
   const [q, setQ] = useState('');
-  const [factor, setFactor] = useState(line.unit_factor ? trimZeros(line.unit_factor) : '1');
+  const [factor, setFactor] = useState(
+    line.unit_factor ? trimZeros(line.unit_factor) : line.pieces_per_unit ? trimZeros(line.pieces_per_unit) : '1',
+  );
   const [warehouse, setWarehouse] = useState<string>(line.warehouse_id ?? '');
   const [learn, setLearn] = useState(true);
   const [error, setError] = useState<string | null>(null);
