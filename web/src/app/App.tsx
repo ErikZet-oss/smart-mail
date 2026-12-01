@@ -38,7 +38,7 @@ export function App({ router: given }: { router?: Router }) {
           <SystemUiProvider>
             <ToastProvider>
               <SendTracker router={router} />
-              <RouterProvider router={router} future={{ v7_startTransition: true }} />
+              <RouterProvider router={router} />
               {/* after the router: the password prompt stacks above a confirm dialog that triggered it (#77) */}
               <ReauthDialogHost />
             </ToastProvider>

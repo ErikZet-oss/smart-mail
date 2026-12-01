@@ -2,6 +2,10 @@
 
 All notable changes. Format: Keep a Changelog; versions follow the build phases (CLAUDE.md §12).
 
+## [Unreleased] — React Router 7 (bezpečnostná oprava)
+
+- Knižnica na prepínanie obrazoviek React Router 6.30 → 7.18.7: nové bezpečnostné hlásenia (GHSA-wrjc-x8rr-h8h6, GHSA-7m2v-44vx-v55w, GHSA-x8j4-g9rr-8j87, GHSA-337j-9hxr-rhxg) sú opravené len vo verzii 7 a kontrola `npm audit` v CI by inak zlyhala pri každom PR. Správanie sa nemení – appka už mala zapnuté všetky „v7“ prepínače, ktoré sú vo verzii 7 predvolené.
+
 ## [Unreleased] — W6h: Money odmietlo zápis → dôvod z Money, nie „Neistý stav“
 
 - Pilot 1. 12. (Madal Bal, Nitra): keď Money koncept dodacieho listu odmietlo, most to hlásil ako chybu servera a appka ukázala žltý „Neistý stav – Money neodpovedalo včas“ bez dôvodu; „Overiť teraz“ potom skončilo rovnako. Teraz most po odmietnutí (a overení podľa SMID, že nič nevzniklo) vráti text chyby z Money a W6h ukáže červený pruh „Money odmietlo zápis: „…dôvod z Money…“ Doklad nevznikol…“ s tlačidlom „Skúsiť znova“. Text sa nikdy nezapisuje do logov. „Neistý stav“ ostáva len pre skutočný výpadok spojenia.
