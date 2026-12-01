@@ -436,6 +436,57 @@ async def set_document_branch(
     return await _detail(db, doc, person=person)
 
 
+class SupplierIn(BaseModel):
+    money_id: uuid.UUID
+    version: int
+
+
+@router.put("/documents/{doc_id}/supplier")
+async def set_document_supplier(
+    doc_id: uuid.UUID, body: SupplierIn, ctx: Auth, person: ActivePerson, db: DB, settings: SettingsDep
+) -> DocumentDetail:
+    """„Vybrať dodávateľa“ (pilot 2026-12-01, Erik): the person picks the supplier's Money card when the document has
+    none or a wrong one (DL-B2). Only an active card of the read cache; the lines not decided by a person are matched
+    again with the supplier codes of the new supplier (Money down → the supplier is kept, the lines stay)."""
+    _guard(settings, person)
+    doc = await _locked_doc(db, doc_id)
+    if str(person.role) not in (await org_settings.load(db)).confirm_roles:
+        raise fail(403, "confirm_role_not_allowed")  # the same people who confirm the lines
+    if doc.status not in MATCHABLE:
+        raise fail(409, "document_not_reviewable")
+    if doc.version != body.version:
+        raise fail(409, "version_conflict")
+    company = await db.scalar(
+        select(MoneyCompany).where(MoneyCompany.money_id == body.money_id, MoneyCompany.active.is_(True))
+    )
+    if company is None:
+        raise fail(422, "supplier_not_found")
+    before = doc.supplier_money_id
+    available = True
+    if before != company.money_id:
+        doc.supplier_money_id = company.money_id
+        doc.supplier_ico = (company.ico or doc.supplier_ico or "")[:16] or None
+        doc.version += 1
+        try:
+            async with BridgeClient(settings) as bridge:
+                available = await match_document(db, bridge, doc)
+        except BridgeUnavailable:
+            available = False
+        if not available:
+            await refresh_checks(db, doc, await load_lines(db, doc))
+        audit(
+            db,
+            "purchasing.document_supplier",
+            account_id=ctx.account.id,
+            person_id=person.id,
+            object_type="document",
+            object_id=str(doc.id),
+            details={"before": _s(before), "after": str(company.money_id)},
+        )
+        await db.commit()
+    return await _detail(db, doc, money_available=available, person=person)
+
+
 MATCHABLE = ("needs_review", "missing_data", "write_failed")  # lines still editable
 WRITE_STATES = ("creating", "created", "write_failed", "unknown")
 

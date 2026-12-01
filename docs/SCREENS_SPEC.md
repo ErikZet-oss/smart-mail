@@ -418,6 +418,15 @@ the note is gone and puts the document back in review with a new SMID (pilot 202
 progress), created (koncept), failed (error text from Money + "Skúsiť znova" only after reconciliation), unknown
 (reconcile banner), Money offline (read-only), template missing (DL-B6 banner with link to SETTINGS 11e), duplicate
 (DL-B3 banner with link to the existing Money document number).
+**Dialog „Dodávateľ z adresára Money“ (Erik 1 Dec 2026):** link **Vybrať dodávateľa z Money** (no card yet, DL-B2) /
+**Zmeniť dodávateľa** under the Dodávateľ block (W6h) or the supplier group (M13b), while the lines can still change.
+The dialog shows the supplier as printed on the document („Na doklade: názov · IČO“), a search prefilled with the
+extracted IČO or name (`GET /api/money/companies/search` — name, code, IČO / DIČ / IČ DPH in any spelling, read
+cache), a radio list (name; IČO · DIČ · IČ DPH · code) and „Priradiť dodávateľa“ → `PUT
+/api/purchasing/documents/{id}/supplier {money_id, version}`: the card is assigned, the lines not decided by a person
+are matched again with its supplier codes, audit `purchasing.document_supplier`. Same roles as confirming lines
+(Settings 14). States: hint (< 2 characters), loading, empty, Money search error, save error (texts per code).
+
 **Dialog „Katalóg“ (Erik 24 Nov 2026, Figma `264:90961` button, `264:91756` window, `265:92125` column chooser,
 mobile `265:99286`):** button **Katalóg** next to the drawer search opens a large window in the look of the Money
 catalog (the drawer search stays). Search = the picker search (exact code / catalog, EAN, supplier code, name or catalog

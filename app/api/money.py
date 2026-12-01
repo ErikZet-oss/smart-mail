@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field, field_validator
@@ -254,6 +254,16 @@ async def delivery_note_pdf(
     )
 
 
+def _number_match(text: str) -> list[Any]:
+    from app.purchasing.supplier import ico_key, number_columns
+
+    key = ico_key(text)
+    if len(key) < 6 or not key.isdigit():
+        return []
+    variants = [key, *(f"{cc}{key}" for cc in ("SK", "CZ", "AT", "DE", "HU", "PL"))]
+    return [col.in_(variants) for col in number_columns()]
+
+
 @router.get("/companies/search")
 async def search_companies(
     ctx: Auth, db: DB, settings: SettingsDep, q: str = Query(min_length=2, max_length=80)
@@ -270,6 +280,7 @@ async def search_companies(
                 MoneyCompany.name.ilike(pattern, escape="\\"),
                 MoneyCompany.ico == text.replace(" ", ""),
                 MoneyCompany.code.ilike(pattern, escape="\\"),
+                *_number_match(text),  # pilot 2026-12-01: „CZ 276 74 207“, DIČ / IČ DPH too
             ),
         )
         .order_by(MoneyCompany.name)

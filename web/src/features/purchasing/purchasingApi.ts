@@ -158,6 +158,14 @@ export const fetchDocument = (id: string) => api<DocumentDetail>('GET', `/api/pu
 /** UX_SPEC BranchChip ▾ (pilot 2026-11-23): assign the document to a branch the person may act for. */
 export const setDocumentBranch = (id: string, branchId: string, version: number) =>
   api<DocumentDetail>('PUT', `/api/purchasing/documents/${id}/branch`, { branch_id: branchId, version });
+/** „Vybrať dodávateľa“ (pilot 2026-12-01): the supplier's Money card assigned by a person (DL-B2). */
+export const setDocumentSupplier = (id: string, moneyId: string, version: number) =>
+  api<DocumentDetail>(
+    'PUT',
+    `/api/purchasing/documents/${id}/supplier`,
+    { money_id: moneyId, version },
+    { global: false },
+  );
 export const rematch = (id: string) =>
   api<DocumentDetail>('POST', `/api/purchasing/documents/${id}/match`, {}, { global: false });
 export const confirmLine = (

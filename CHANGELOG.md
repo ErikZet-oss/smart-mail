@@ -2,6 +2,10 @@
 
 All notable changes. Format: Keep a Changelog; versions follow the build phases (CLAUDE.md §12).
 
+## [Unreleased] — W6h / M13b: „Vybrať dodávateľa z Money“
+
+- Pilot 1. 12. (Erik): v doklade sa dá dodávateľ priradiť ručne. Pod blokom Dodávateľ je odkaz „Vybrať dodávateľa z Money“ (alebo „Zmeniť dodávateľa“), okno hľadá v adresári Money podľa názvu, kódu, IČO, DIČ aj IČ DPH (aj s medzerami a predponou CZ/SK). Po priradení sa riadky znova spárujú s kódmi tohto dodávateľa. Môžu to robiť tí, čo potvrdzujú párovanie (Nastavenia › Nákup a sklad). Hľadanie firiem (aj „Priradiť k firme“ v pošte) teraz nájde firmu aj podľa DIČ / IČ DPH a IČO v ľubovoľnom zápise.
+
 ## [Unreleased] — W6h: zrozumiteľné chyby pri ukladaní riadku
 
 - Pilot 1. 12. (nitra@): okno riadku hlásilo len „Uloženie sa nepodarilo. Skúste znova.“ aj pri dôvodoch, ktoré opakovanie nevyrieši. Teraz povie, že rola nemôže potvrdzovať párovanie (a kde to správca povolí), že doklad sa už nedá upravovať, že Money je dočasne nedostupné, atď.

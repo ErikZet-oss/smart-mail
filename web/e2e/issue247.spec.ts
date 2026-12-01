@@ -601,3 +601,65 @@ test('W6h: a koncept deleted in Money goes back to review', async ({ page }) => 
   expect(sent).toEqual({ version: 4 });
   await expect(page.getByTestId('w6h-create')).toBeVisible();
 });
+
+// pilot 2026-12-01 (Erik): the extraction missed the IČO → the person picks the supplier from the Money address book
+test('W6h / M13b: „Vybrať dodávateľa z Money“ assigns the supplier card (DL-B2) @mobile', async ({ page }, info) => {
+  const mobile = info.project.name !== 'desktop';
+  let sent: unknown = null;
+  const queries: string[] = [];
+  const missing = detail({
+    status: 'missing_data',
+    supplier: null,
+    supplier_money_id: null,
+    supplier_ico: null,
+    supplier_name: 'Fiktívne nástroje s.r.o.',
+    checks: [{ id: 'DL-B2', level: 'blocking', params: { reason: 'no_ico', ico: null } }],
+  });
+  const COMPANY = {
+    money_id: 'c-9',
+    name: 'FIKTÍVNE NÁSTROJE CZ, s.r.o.',
+    code: 'D9',
+    ico: '87654321',
+    dic: 'CZ87654321',
+    icdph: null,
+    email: null,
+    discount_pct: null,
+    due_days: null,
+  };
+  await mockApi(page, {
+    ...BASE,
+    'GET /api/purchasing/documents/d-1': { body: missing },
+    'PUT /api/purchasing/documents/d-1/supplier': (body) => {
+      sent = body;
+      return {
+        body: detail({
+          version: 4,
+          supplier_money_id: 'c-9',
+          supplier: { name: COMPANY.name, ico: COMPANY.ico, dic: COMPANY.dic, icdph: null },
+        }),
+      };
+    },
+  });
+  await page.route('**/api/money/companies/search?**', async (route) => {
+    queries.push(new URL(route.request().url()).searchParams.get('q') ?? '');
+    await route.fulfill({ json: [COMPANY] });
+  });
+  await page.goto('/docs/delivery-notes/d-1');
+  await page.getByTestId(mobile ? 'm13b-supplier-pick' : 'w6h-supplier-pick').click();
+  const box = page.getByTestId('w6h-supplier-dialog');
+  await expect(box).toContainText('Na doklade: Fiktívne nástroje s.r.o. · IČO –');
+  await expect(page.getByTestId('w6h-supplier-search')).toHaveValue('Fiktívne nástroje s.r.o.');
+  await page.getByTestId('w6h-supplier-search').fill('876 54 321');
+  await expect.poll(() => queries.at(-1)).toBe('876 54 321');
+  await box.getByTestId('w6h-supplier-row').click();
+  await shot(page, `w6h-supplier-pick-${info.project.name}`);
+  await page.getByTestId('w6h-supplier-save').click();
+  await expect.poll(() => sent).toEqual({ money_id: 'c-9', version: 3 });
+  await expect(box).toHaveCount(0);
+  if (mobile) {
+    await expect(page.getByTestId('m13b')).toContainText('FIKTÍVNE NÁSTROJE CZ, s.r.o.');
+  } else {
+    await expect(page.getByTestId('w6h-supplier')).toContainText('FIKTÍVNE NÁSTROJE CZ, s.r.o.');
+  }
+  await expect(page.getByTestId(mobile ? 'm13b-supplier-pick' : 'w6h-supplier-pick')).toHaveText('Zmeniť dodávateľa');
+});
