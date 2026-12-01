@@ -25,6 +25,8 @@ class ExtractedLine(BaseModel):
     vat_rate: Decimal | None = None
     line_total: Decimal | None = None  # excl. VAT
     is_fee: bool = False  # doprava, balné, palety … (D34: written as side costs of the stock lines)
+    # pieces in one unit of the line when the document defines it („1 sks = 100 ks“, pilot 2026-12-01 HOPE fix)
+    unit_pieces: Decimal | None = None
 
 
 class VatRow(BaseModel):

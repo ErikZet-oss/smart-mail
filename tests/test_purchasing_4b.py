@@ -330,3 +330,79 @@ async def test_4b_w6h_detail_shows_money_article_converted_qty_price_and_warehou
         {"article_id": str(A_NUT), "unit_factor": "200", "warehouse_id": str(wh), "version": detail["version"]},
     )
     assert r.status_code == 200 and r.json()["items"][1]["warehouse_code"] == "99"
+
+
+# ----- pilot 2026-12-01: HOPE fix invoices in „sks“ (sto kusů) — „1 sks = 100 ks“ -----
+
+
+def _unit_line(unit: str | None, **raw: Any) -> DocumentLine:
+    return DocumentLine(line_no=1, unit=unit, raw=raw)
+
+
+def test_4b_pieces_per_unit_sks_tks_and_the_documents_own_legend() -> None:
+    from app.purchasing.item_matching import pieces_per_unit
+
+    assert pieces_per_unit(_unit_line("sks")) == Decimal(100)
+    assert pieces_per_unit(_unit_line("SKS.")) == Decimal(100)
+    assert pieces_per_unit(_unit_line("100 ks")) == Decimal(100)
+    assert pieces_per_unit(_unit_line("tks")) == Decimal(1000)
+    assert pieces_per_unit(_unit_line("bal", unit_pieces="200")) == Decimal(200)  # „bal. á 200 ks“ said by the document
+    assert pieces_per_unit(_unit_line("bal")) is None  # a package of its own — never guessed
+    assert pieces_per_unit(_unit_line("ks")) is None
+    assert pieces_per_unit(_unit_line("kg", unit_pieces="1")) is None
+
+
+def test_4b_unit_factor_sks_to_pieces_before_the_money_package_factor() -> None:
+    sc = _sc("D985A206", A_NUT)  # Money: the code in pieces, no package factor
+    assert unit_factor("sks", sc, Decimal(100)) == Decimal(100)
+    assert unit_factor("ks", sc, None) == Decimal(1)
+    assert unit_factor("sks", sc, None) == Decimal(1)  # unknown unit without pieces → never guessed
+    bal = _sc("x", A_NUT, unit="bal", qty="200")
+    assert unit_factor("bal", bal, None) == Decimal(200)
+
+
+def test_4b_sks_extraction_keeps_the_unit_and_the_legend() -> None:
+    from app.purchasing.pdf_extract import doc_from_tool
+
+    doc = doc_from_tool(
+        {
+            "kind": "invoice",
+            "lines": [
+                {"name": "Matice DIN 985 A2 M6", "qty": "55,00", "unit": "sks", "unit_price": "0,79",
+                 "line_total": "43,45", "unit_pieces": "100"},
+                {"name": "Tyč DIN 975 M6x1000", "qty": "1,00", "unit": "sks", "unit_price": "36,22",
+                 "line_total": "36,22", "unit_pieces": "1"},
+            ],
+        }
+    )  # fmt: skip
+    one, two = doc.lines
+    assert (one.qty, one.unit, one.unit_pieces, one.unit_price) == (
+        Decimal("55.00"),
+        "sks",
+        Decimal(100),
+        Decimal("0.79"),
+    )
+    assert two.unit_pieces is None  # 1 is no multiple
+
+
+async def test_4b_sks_lines_are_received_in_pieces_and_the_price_check_compares_per_piece(
+    client: Client, db: AsyncSession, mail_server: FakeMailServer, money_on: None
+) -> None:
+    await _signed_in(client, db, mail_server, role=Role.warehouse)
+    await _supplier(db)
+    ArticleBridge.codes = [_sc("934 10 A2", A_NUT, last="0.0080")]  # Money: the last price per piece
+    doc_id = await _doc(client)
+    line = await db.scalar(
+        select(DocumentLine).where(DocumentLine.document_id == uuid.UUID(doc_id), DocumentLine.line_no == 2)
+    )
+    assert line is not None
+    line.qty, line.unit, line.unit_price, line.line_total = Decimal("55"), "sks", Decimal("0.79"), Decimal("43.45")
+    line.match_method = line.article_id = None
+    line.line_status = "unmatched"
+    await db.commit()
+    detail = (await client.send_json("POST", f"/api/purchasing/documents/{doc_id}/match", {})).json()
+    two = detail["items"][1]
+    assert two["unit_factor"] == "100.000000" and two["qty_our"] == "5500.0000" and two["price_our"] == "0.0079"
+    assert two["qty"] == "55.000" and two["unit"] == "sks"  # the document's own values stay as printed
+    assert two["pieces_per_unit"] == "100"  # the drawer's default factor
+    assert not [c for c in detail["checks"] if c["id"] == "DL-W1"]  # 0,0079 vs 0,0080 per piece: −1,3 %

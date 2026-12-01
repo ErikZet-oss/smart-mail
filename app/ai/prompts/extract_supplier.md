@@ -13,8 +13,11 @@ Rules:
   IČO is printed, its VAT number (DIČ / IČ DPH / USt-IdNr) instead.
 - vat_recap = one row per row of the VAT summary as printed (two rows with the same rate stay two rows).
 - Copy codes, numbers and names exactly as printed (supplier article code, EAN, our order number). Do not translate.
-- qty = quantity in the line's own unit; unit = the unit as printed (ks, bal, kg, m …). Never convert or round to
-  packages.
+- qty = quantity in the line's own unit; unit = the unit as printed (ks, bal, sks, kg, m …). Never convert or round
+  to packages.
+- unit_pieces = how many pieces ONE unit of the line is, only when the document itself says it: a legend such as
+  „1 sks = 100 ks“, a unit printed as „100 ks“ / „1000 ks“, or „bal. á 200 ks“ in the unit column. Not the packing
+  info of the article („Balení: 5,00“). Empty when the document does not say it — never guess.
 - If the document groups thousands in quantities with a dot or comma (e.g. „1.000 ks“ = one thousand pieces), give
   qty without the grouping („1000“); a decimal quantity keeps its decimal comma („1,5“).
 - unit_price = price per ONE unit excl. VAT. If the document prints a price per 100 or 1000 pieces, put the printed
