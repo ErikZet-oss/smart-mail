@@ -155,6 +155,12 @@ How to use (DECISIONS D24):
 | M18 | [M18 Viac](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=87-4014) `87:4014` |
 | M9 | [M9 Nastavenia](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=87-4158) `87:4158` · [M9 Nastavenia – Vzhľad](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=87-4213) `87:4213` · [M9 Nastavenia – Mimo kancelárie](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=87-4278) `87:4278` · [M9 Nastavenia – AI asistent](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=87-4333) `87:4333` · [M9 Nastavenia – len na počítači](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=87-4373) `87:4373` |
 
+## Proposals (not in SCREENS_SPEC yet — no route, nothing is built until DECISIONS + SCREENS_SPEC accept them)
+
+| ID | Frames |
+|---|---|
+| W6i (návrh) Na fakturáciu — issued delivery notes (Dodacie listy vystavené, nevybavené) grouped per customer → issued-invoice koncepty in Money → e-mails with the Money PDF (report Zoskupené položky); Erik 2026-12-01: 1 customer = 1 invoice, DUZP = issue date, koncept first | [W6i – prehľad](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=277-94554) `277:94554` · [W6i – náhľad faktúry (drawer)](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=278-94906) `278:94906` · [W6i – potvrdenie (koncepty faktúr)](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=278-95508) `278:95508` · [W6i – faktúry a e-maily](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=279-95712) `279:95712` · [M13 – Na fakturáciu (mobil)](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=280-5036) `280:5036` · components [InvoiceGroupRow](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=277-94529) `277:94529`, [InvoiceMailRow](https://www.figma.com/design/vBDv8OCQTjxPBMzq6KBcHU?node-id=279-95676) `279:95676` |
+
 ## Components (page 02 Components) — one section per group; build React components with the same names
 
 | Group | Section | Components |
