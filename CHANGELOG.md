@@ -2,6 +2,10 @@
 
 All notable changes. Format: Keep a Changelog; versions follow the build phases (CLAUDE.md §12).
 
+## [Unreleased] — Dodávateľ z textu PDF, keď ho extrakcia nenašla
+
+- Pilot 1. 12. (NÁSTROJE CZ 32608172): „Na doklade sa nenašlo IČO dodávateľa“, hoci je jasne vytlačené („Dodavatel: IČO 27674207“). Keď extrakcia IČO nevráti (alebo ho Money nepozná), appka raz prečíta text PDF, nájde čísla za IČO / IČ / DIČ / IČ DPH (riadky odberateľa – Smart – preskočí) a priradí kartu z Money, len ak je jednoznačná (zhoda s názvom dodávateľa, alebo jediná karta). Stane sa to pri otvorení dokladu alebo „Znova spárovať“, ešte pred párovaním položiek.
+
 ## [Unreleased] — W6h: zrozumiteľné chyby pri ukladaní riadku
 
 - Pilot 1. 12. (nitra@): okno riadku hlásilo len „Uloženie sa nepodarilo. Skúste znova.“ aj pri dôvodoch, ktoré opakovanie nevyrieši. Teraz povie, že rola nemôže potvrdzovať párovanie (a kde to správca povolí), že doklad sa už nedá upravovať, že Money je dočasne nedostupné, atď.
