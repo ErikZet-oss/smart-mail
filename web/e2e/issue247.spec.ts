@@ -545,6 +545,20 @@ test('W6h: „Originál dokladu“ opens the PDF in the preview, not a download'
   await expect(box).toHaveCount(0);
 });
 
+test('M13b: „Originál dokladu“ is reachable on the phone too (pilot 2026-12-01) @mobile', async ({ page }, info) => {
+  test.skip(info.project.name === 'desktop', 'phone layout only');
+  await mockApi(page, { ...BASE, 'GET /api/purchasing/documents/d-1': { body: detail() } });
+  await page.route('**/api/purchasing/documents/d-1/file', (route) =>
+    route.fulfill({ body: PDF, contentType: 'application/pdf' }),
+  );
+  await open(page, true);
+  await page.getByTestId('m13b-original').click();
+  const box = page.getByTestId('attachment-lightbox');
+  await expect(box).toBeVisible();
+  await expect(box.getByTestId('pdf-page-view')).toHaveAttribute('data-rendered', '1');
+  await shot(page, 'm13b-original-preview-mobile');
+});
+
 test('W6h: an order confirmation is hidden with „Nie je faktúra – skryť“', async ({ page }) => {
   let hidden = 0;
   await mockApi(page, {

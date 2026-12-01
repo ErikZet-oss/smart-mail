@@ -2,6 +2,10 @@
 
 All notable changes. Format: Keep a Changelog; versions follow the build phases (CLAUDE.md §12).
 
+## [Unreleased] — M13b: „Originál dokladu“ aj na mobile
+
+- Pilot 1. 12.: na mobile sa PDF dodávateľa z dokladu nedalo otvoriť (tlačidlo bolo len v desktopovom paneli). Na mobile je teraz „Originál dokladu“ v spodnej lište vedľa súhrnu kontrol, otvorí náhľad PDF.
+
 ## [Unreleased] — DL-B7 sa prepočíta pri každej kontrole
 
 - Pilot 26. 11.: doklad Valenty stále hlásil „Súčet riadkov 545.60 nesedí so súčtom dokladu 505.60“ – výsledok kontroly uložený pri načítaní faktúry (pred opravou v #265) sa už neprepočítaval. DL-B7 sa teraz počíta znova pri každom otvorení dokladu a „Znova spárovať“ z uložených riadkov a rekapitulácie, takže zohľadní aj opravy riadkov.

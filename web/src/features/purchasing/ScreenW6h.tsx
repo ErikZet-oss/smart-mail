@@ -448,12 +448,24 @@ export function ScreenW6h() {
             </div>
             {mobile ? (
               <div className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 border-t border-border-default bg-bg-canvas p-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
-                <span className="type-caption text-danger-600" data-testid="m13b-summary">
-                  {t('w6h.mobileSummary', {
-                    blocking: goods.filter((l) => needsPerson(l)).length,
-                    warnings: checks.filter((c) => c.level === 'warning').length,
-                  })}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="type-caption flex-1 text-danger-600" data-testid="m13b-summary">
+                    {t('w6h.mobileSummary', {
+                      blocking: goods.filter((l) => needsPerson(l)).length,
+                      warnings: checks.filter((c) => c.level === 'warning').length,
+                    })}
+                  </span>
+                  {/* pilot 2026-12-01: the supplier's PDF was not reachable on the phone (desktop toolbar only) */}
+                  <button
+                    type="button"
+                    className="type-label inline-flex min-h-11 items-center gap-2 text-brand-primary-600"
+                    onClick={() => setPreview(true)}
+                    data-testid="m13b-original"
+                  >
+                    <FileTypeIcon type={fileTypeOf(d.filename)} />
+                    {t('w6h.original')}
+                  </button>
+                </div>
                 {created ? null : (
                   <Button
                     size="lg"
