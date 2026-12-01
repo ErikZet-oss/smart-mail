@@ -418,6 +418,7 @@ async def test_4a_mail_intake_once_per_message_and_never_from_private_folders(
     assert stats["documents"] == 1
     doc = await db.scalar(select(SupplierDocument).where(SupplierDocument.message_id == msg.id))
     assert doc is not None and doc.source == "mail"
+    assert doc.mailbox_id == mailbox.id  # D36: the document belongs to the mailbox it arrived in
     assert len(list(await db.scalars(select(DocumentLine).where(DocumentLine.document_id == doc.id)))) == 3
     assert (await intake_supplier_documents(db, mailbox, on))["documents"] == 0  # idempotent
     # a private folder is never read by the AI pipeline (D21)

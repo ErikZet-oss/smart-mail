@@ -13,7 +13,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
 
 import structlog
-from fastapi import APIRouter, File, Query, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 
@@ -26,8 +26,8 @@ from app.core.config import Settings
 from app.core.content_disposition import content_disposition_attachment
 from app.mail import storage
 from app.mail.clamav import scan_bytes
-from app.mail.mailboxes import accessible_mailbox
-from app.mail.models import Message
+from app.mail.mailboxes import accessible_mailbox, accessible_mailboxes
+from app.mail.models import Mailbox, Message
 from app.money.agenda import invalid_branch_ids
 from app.money.approval import ApprovalKeyMissing, sign_approval
 from app.money.bridge_client import BridgeClient, BridgeRefused, BridgeUnavailable
@@ -54,6 +54,39 @@ log = structlog.get_logger(__name__)
 ROLES = frozenset({Role.warehouse, Role.accounting, Role.admin})
 ARTICLE_ROLES = ROLES  # D32: who may create a Money article from a line
 PAGE = 50
+
+
+@dataclass(frozen=True)
+class DocScope:
+    """D36 (Erik 2026-12-01): a document belongs to one mailbox. Admins see every mailbox (list filter „Schránka“);
+    everybody else only the mailboxes of their login — the list shows one of them (the login's own by default), a
+    detail opens for any of them. A document without a mailbox (old upload) is admin-only."""
+
+    everything: bool
+    mailboxes: tuple[Mailbox, ...]  # filter choices: admin = all mailboxes, others = the login's mailboxes
+    own: Mailbox | None  # default list scope for everybody but admins
+
+    def allows(self, doc: SupplierDocument) -> bool:
+        return self.everything or any(m.id == doc.mailbox_id for m in self.mailboxes)
+
+    def pick(self, ref: str | None) -> Mailbox | None:
+        """A mailbox of the scope by id; None for an unknown id."""
+        try:
+            wanted = uuid.UUID(ref) if ref else None
+        except ValueError:
+            return None
+        return next((m for m in self.mailboxes if m.id == wanted), None)
+
+
+async def doc_scope(ctx: Auth, person: ActivePerson, db: DB) -> DocScope:
+    accessible = await accessible_mailboxes(db, ctx.account.id)
+    own = next((m for m in accessible if m.email == ctx.account.email), accessible[0] if accessible else None)
+    if person.role == Role.admin:
+        return DocScope(True, tuple(await db.scalars(select(Mailbox).order_by(Mailbox.email))), own)
+    return DocScope(False, tuple(accessible), own)
+
+
+Scope = Annotated[DocScope, Depends(doc_scope)]
 
 
 def _guard(settings: Settings, person: Any) -> None:
@@ -136,9 +169,17 @@ class DocumentDetail(DocumentOut):
     items: list[LineOut]
 
 
+class MailboxRef(BaseModel):
+    id: str
+    email: str
+
+
 class DocumentPage(BaseModel):
     items: list[DocumentOut]
     total: int
+    mailbox: str | None  # D36: the mailbox the list shows; None = all (admins only)
+    mailboxes: list[MailboxRef]  # the „Schránka“ filter (shown when there is more than one choice)
+    all_allowed: bool  # admins may pick „Všetky schránky“
 
 
 def _s(v: Any) -> str | None:
@@ -200,12 +241,16 @@ def _out(doc: SupplierDocument, lines: int, branches: dict[uuid.UUID, BranchInfo
 async def upload_document(
     ctx: Auth,
     person: ActivePerson,
+    scope: Scope,
     db: DB,
     settings: SettingsDep,
     file: Annotated[UploadFile, File()],
+    mailbox: Annotated[str | None, Form(max_length=40)] = None,
 ) -> DocumentOut:
-    """W6u „Nahrať doklad“: a supplier invoice or delivery note (PDF / ISDOC / UBL) → extracted for review."""
+    """W6u „Nahrať doklad“: a supplier invoice or delivery note (PDF / ISDOC / UBL) → extracted for review. D36: it
+    belongs to the mailbox open in Doklady (`mailbox`), by default the login's own."""
     _guard(settings, person)
+    target = scope.pick(mailbox) or scope.own
     data = await file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise fail(413, "document_too_large")
@@ -223,6 +268,7 @@ async def upload_document(
                 source="upload",
                 person_id=person.id,
                 person_branch_id=person.branch_id,
+                mailbox_id=target.id if target else None,
             ),
         )
     except DocumentRejected as exc:
@@ -243,15 +289,25 @@ async def upload_document(
 @router.get("/documents")
 async def list_documents(
     person: ActivePerson,
+    scope: Scope,
     db: DB,
     settings: SettingsDep,
     status: Annotated[Literal["open", "all", "duplicate", "ignored"], Query()] = "open",
     page: Annotated[int, Query(ge=1)] = 1,
     q_text: Annotated[str, Query(alias="q", max_length=80)] = "",
+    mailbox: Annotated[str | None, Query(max_length=40)] = None,
 ) -> DocumentPage:
-    """W6e: newest first. „open“ = still to review (not ignored, not duplicate)."""
+    """W6e: newest first. „open“ = still to review (not ignored, not duplicate). D36: one mailbox — `mailbox` (id) of
+    the login's mailboxes, by default its own; admins see all unless they pick one."""
     _guard(settings, person)
+    chosen = scope.pick(mailbox)
+    if chosen is None and not (scope.everything and mailbox in (None, "all")):
+        chosen = scope.own
     q = select(SupplierDocument)
+    if chosen is not None:
+        q = q.where(SupplierDocument.mailbox_id == chosen.id)
+    elif not scope.everything:
+        q = q.where(SupplierDocument.id.is_(None))  # a login without a mailbox sees nothing
     if status == "open":
         q = q.where(SupplierDocument.status.notin_(("ignored", "duplicate")))
     elif status in ("duplicate", "ignored"):
@@ -284,13 +340,17 @@ async def list_documents(
     )
     branches = await _branches(db)
     return DocumentPage(
-        items=[DocumentOut(**_out(d, int(counts.get(d.id, 0)), branches)) for d in docs], total=int(total or 0)
+        items=[DocumentOut(**_out(d, int(counts.get(d.id, 0)), branches)) for d in docs],
+        total=int(total or 0),
+        mailbox=str(chosen.id) if chosen else None,
+        mailboxes=[MailboxRef(id=str(m.id), email=m.email) for m in scope.mailboxes],
+        all_allowed=scope.everything,
     )
 
 
-async def _get(db: DB, doc_id: uuid.UUID) -> SupplierDocument:
+async def _get(db: DB, doc_id: uuid.UUID, scope: DocScope) -> SupplierDocument:
     doc = await db.get(SupplierDocument, doc_id)
-    if doc is None:
+    if doc is None or not scope.allows(doc):  # D36: another mailbox's document does not exist for this login
         raise fail(404, "document_not_found")
     return doc
 
@@ -404,12 +464,12 @@ class BranchIn(BaseModel):
 
 @router.put("/documents/{doc_id}/branch")
 async def set_document_branch(
-    doc_id: uuid.UUID, body: BranchIn, ctx: Auth, person: ActivePerson, db: DB, settings: SettingsDep
+    doc_id: uuid.UUID, body: BranchIn, ctx: Auth, person: ActivePerson, scope: Scope, db: DB, settings: SettingsDep
 ) -> DocumentDetail:
     """UX_SPEC BranchChip ▾ (pilot 2026-11-23): a document without a branch (or with a wrong one) gets the branch the
     person picks — only branches the person may act for; the branch checks (DL-B1 / DL-B5 / DL-B6) are recomputed."""
     _guard(settings, person)
-    doc = await _locked_doc(db, doc_id)
+    doc = await _locked_doc(db, doc_id, scope)
     if doc.status not in MATCHABLE:
         raise fail(409, "document_not_reviewable")
     if doc.version != body.version:
@@ -443,13 +503,13 @@ class SupplierIn(BaseModel):
 
 @router.put("/documents/{doc_id}/supplier")
 async def set_document_supplier(
-    doc_id: uuid.UUID, body: SupplierIn, ctx: Auth, person: ActivePerson, db: DB, settings: SettingsDep
+    doc_id: uuid.UUID, body: SupplierIn, ctx: Auth, person: ActivePerson, scope: Scope, db: DB, settings: SettingsDep
 ) -> DocumentDetail:
     """„Vybrať dodávateľa“ (pilot 2026-12-01, Erik): the person picks the supplier's Money card when the document has
     none or a wrong one (DL-B2). Only an active card of the read cache; the lines not decided by a person are matched
     again with the supplier codes of the new supplier (Money down → the supplier is kept, the lines stay)."""
     _guard(settings, person)
-    doc = await _locked_doc(db, doc_id)
+    doc = await _locked_doc(db, doc_id, scope)
     if str(person.role) not in (await org_settings.load(db)).confirm_roles:
         raise fail(403, "confirm_role_not_allowed")  # the same people who confirm the lines
     if doc.status not in MATCHABLE:
@@ -516,10 +576,12 @@ def _write_view(doc: SupplierDocument) -> dict[str, Any] | None:
 
 
 @router.get("/documents/{doc_id}")
-async def get_document(doc_id: uuid.UUID, person: ActivePerson, db: DB, settings: SettingsDep) -> DocumentDetail:
+async def get_document(
+    doc_id: uuid.UUID, person: ActivePerson, scope: Scope, db: DB, settings: SettingsDep
+) -> DocumentDetail:
     """W6h. The first open runs the item matching (read-only bridge calls); Money down → lines stay as they are."""
     _guard(settings, person)
-    doc = await _get(db, doc_id)
+    doc = await _get(db, doc_id, scope)
     available = True
     if doc.status in MATCHABLE and needs_matching(await load_lines(db, doc)):
         async with BridgeClient(settings) as bridge:
@@ -534,10 +596,12 @@ async def get_document(doc_id: uuid.UUID, person: ActivePerson, db: DB, settings
 
 
 @router.post("/documents/{doc_id}/match")
-async def rematch_document(doc_id: uuid.UUID, person: ActivePerson, db: DB, settings: SettingsDep) -> DocumentDetail:
+async def rematch_document(
+    doc_id: uuid.UUID, person: ActivePerson, scope: Scope, db: DB, settings: SettingsDep
+) -> DocumentDetail:
     """„Znova spárovať“: re-runs the cascade for lines not decided by a person."""
     _guard(settings, person)
-    doc = await _get(db, doc_id)
+    doc = await _get(db, doc_id, scope)
     if doc.status not in MATCHABLE:
         raise fail(409, "document_not_reviewable")
     async with BridgeClient(settings) as bridge:
@@ -580,13 +644,14 @@ async def confirm_line_article(
     body: ConfirmArticleIn,
     ctx: Auth,
     person: ActivePerson,
+    scope: Scope,
     db: DB,
     settings: SettingsDep,
 ) -> DocumentDetail:
     """The person picks the Money article of a line; with `learn` the supplier code is remembered (DL-W6 until it is
     in the Money article card)."""
     _guard(settings, person)
-    doc = await _get(db, doc_id)
+    doc = await _get(db, doc_id, scope)
     line = await _line_for(db, doc, line_no, body.version, person)
     try:
         async with BridgeClient(settings) as bridge:
@@ -626,12 +691,13 @@ async def line_non_stock(
     body: NonStockIn,
     ctx: Auth,
     person: ActivePerson,
+    scope: Scope,
     db: DB,
     settings: SettingsDep,
 ) -> DocumentDetail:
     """„Neskladová položka“ (DL-B4): the line is written without an article in 4c."""
     _guard(settings, person)
-    doc = await _get(db, doc_id)
+    doc = await _get(db, doc_id, scope)
     line = await _line_for(db, doc, line_no, body.version, person)
     await mark_non_stock(db, doc, line)
     audit(
@@ -794,10 +860,12 @@ async def catalog(
 
 
 @router.get("/documents/{doc_id}/file")
-async def document_file(doc_id: uuid.UUID, person: ActivePerson, db: DB, settings: SettingsDep) -> Response:
+async def document_file(
+    doc_id: uuid.UUID, person: ActivePerson, scope: Scope, db: DB, settings: SettingsDep
+) -> Response:
     """The original supplier file (W6h right panel „Originál“)."""
     _guard(settings, person)
-    doc = await _get(db, doc_id)
+    doc = await _get(db, doc_id, scope)
     data = storage.get_bytes(settings, doc.storage_key)
     if data is None:
         raise fail(404, "file_missing")
@@ -811,11 +879,11 @@ async def document_file(doc_id: uuid.UUID, person: ActivePerson, db: DB, setting
 
 @router.post("/documents/{doc_id}/ignore")
 async def ignore_document(
-    doc_id: uuid.UUID, ctx: Auth, person: ActivePerson, db: DB, settings: SettingsDep
+    doc_id: uuid.UUID, ctx: Auth, person: ActivePerson, scope: Scope, db: DB, settings: SettingsDep
 ) -> DocumentOut:
     """„Nie je to doklad na príjem“ — hides it from the W6e list (stays in the audit)."""
     _guard(settings, person)
-    doc = await _get(db, doc_id)
+    doc = await _get(db, doc_id, scope)
     doc.status = "ignored"
     audit(
         db,
@@ -960,11 +1028,11 @@ async def _article_guard(db: DB, settings: Settings, person: Any) -> None:
         raise fail(403, "create_article_disabled")
 
 
-async def _locked_doc(db: DB, doc_id: uuid.UUID) -> SupplierDocument:
+async def _locked_doc(db: DB, doc_id: uuid.UUID, scope: DocScope) -> SupplierDocument:
     """Row lock: two clicks of the same person (or two people) serialise here; the second sees `in_progress` or a new
     version."""
     doc = await db.scalar(select(SupplierDocument).where(SupplierDocument.id == doc_id).with_for_update())
-    if doc is None:
+    if doc is None or not scope.allows(doc):
         raise fail(404, "document_not_found")
     return doc
 
@@ -1004,6 +1072,7 @@ async def create_line_article(
     body: new_article.NewArticleIn,
     ctx: Auth,
     person: ActivePerson,
+    scope: Scope,
     db: DB,
     settings: SettingsDep,
 ) -> NewArticleOut:
@@ -1011,7 +1080,7 @@ async def create_line_article(
     before the mutation; nothing is retried automatically. The new card (the variant when both) is picked for the line
     with a learned supplier code."""
     await _article_guard(db, settings, person)
-    doc = await _locked_doc(db, doc_id)
+    doc = await _locked_doc(db, doc_id, scope)
     if doc.status not in MATCHABLE:
         raise fail(409, "document_not_reviewable")
     line = await _the_line(db, doc, line_no)
@@ -1225,6 +1294,7 @@ async def reopen_after_money_delete(
     body: CreateIn,
     ctx: Auth,
     person: ActivePerson,
+    scope: Scope,
     db: DB,
     settings: SettingsDep,
 ) -> DocumentDetail:
@@ -1232,9 +1302,7 @@ async def reopen_after_money_delete(
     confirms the note is gone (deleted or not found) the document goes back to review with a new SMID, so the next
     „Vytvoriť v Money“ writes a new koncept. The old Money id and number stay in the audit log."""
     await _write_guard(db, settings, person)
-    doc = await db.scalar(select(SupplierDocument).where(SupplierDocument.id == doc_id).with_for_update())
-    if doc is None:
-        raise fail(404, "document_not_found")
+    doc = await _locked_doc(db, doc_id, scope)
     if doc.status != "created" or doc.money_doc_id is None:
         raise fail(409, "not_created")
     if doc.version != body.version:
@@ -1272,6 +1340,7 @@ async def create_in_money(
     body: CreateIn,
     ctx: Auth,
     person: ActivePerson,
+    scope: Scope,
     db: DB,
     settings: SettingsDep,
 ) -> DocumentDetail:
@@ -1279,9 +1348,7 @@ async def create_in_money(
     (DL-B1–B11), the SMID is stored before the bridge is called, nothing is retried automatically; a timeout leaves
     `unknown` and the next click reconciles by the SMID. Money keeps the note as a koncept — a person finishes it."""
     await _write_guard(db, settings, person)
-    doc = await db.scalar(select(SupplierDocument).where(SupplierDocument.id == doc_id).with_for_update())
-    if doc is None:
-        raise fail(404, "document_not_found")
+    doc = await _locked_doc(db, doc_id, scope)
     blog = log.bind(document_id=str(doc.id))
     now = datetime.now(UTC)
     if doc.status == "created":
